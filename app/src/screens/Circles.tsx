@@ -58,6 +58,13 @@ export function Circles() {
   const hint = (m: Member) => notes[m.userId] || joined(m);
   const who = (m: Member) => (hint(m) ? `${m.displayName} · ${hint(m)}` : m.displayName);
 
+  // 새 그룹: 이름을 묻지 않고 '그룹1', '그룹2' … 비어 있는 번호로 바로 만들어요 (이름은 그룹 관리에서 바꿀 수 있어요)
+  const newCircle = async () => {
+    const used = new Set(list.map((c) => c.name.trim()));
+    let i = 1; while (used.has(`그룹${i}`)) i++;
+    const n = `그룹${i}`;
+    await run(() => api.createCircle(album.id, n), `‘${n}’${ieyo(n) === '예요' ? '를' : '을'} 만들었어요. 멤버를 넣거나 초대 링크를 보내 보세요`);
+  };
   const saveName = async () => {
     if (!naming) return;
     const n = naming.name.trim();
@@ -130,8 +137,8 @@ export function Circles() {
             </Group>
           );
         })}
-        <Group footer={list.length >= 10 ? '그룹은 10개까지 만들 수 있어요.' : '예) ‘엄마네’, ‘아버지네’처럼 서로 안 보여야 하는 사람들을 따로 묶어요.'}>
-          {list.length < 10 && <Row icon={<Icon name="plus" size={20} />} label="새 그룹 만들기" onClick={() => setNaming({ id: null, name: '' })} data-circle-new="" />}
+        <Group footer={list.length >= 10 ? '그룹은 10개까지 만들 수 있어요.' : '서로 안 보여야 하는 사람들을 그룹1, 그룹2 …로 따로 묶어요. 그룹 이름은 관리자에게만 보여요.'}>
+          {list.length < 10 && <Row icon={<Icon name="plus" size={20} />} label="새 그룹 만들기" onClick={newCircle} data-circle-new="" />}
         </Group>
         {list.length > 0 && (
           <Group title="공통 가족 (모두 보임)" footer="관리자는 그룹에 넣을 수 없어요. 앨범을 관리하려면 모두를 봐야 해서요.">
@@ -143,7 +150,7 @@ export function Circles() {
         {naming && (
           <form className={s.sheetFoot} onSubmit={(e) => { e.preventDefault(); saveName(); }} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--s-4)' }}>
             <Group footer="그룹 이름은 관리자에게만 보여요.">
-              <Field label="그룹 이름" value={naming.name} onChange={(e) => setNaming({ ...naming, name: e.target.value })} maxLength={20} placeholder="예) 엄마네" autoFocus name="circle-name" />
+              <Field label="그룹 이름" value={naming.name} onChange={(e) => setNaming({ ...naming, name: e.target.value })} maxLength={20} placeholder="예) 그룹1" autoFocus name="circle-name" />
             </Group>
             <Button size="lg" block type="submit" data-save>{naming.id ? '바꾸기' : '만들기'}</Button>
           </form>
