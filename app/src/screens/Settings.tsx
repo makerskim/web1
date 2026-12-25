@@ -27,7 +27,7 @@ import { KidsForm } from '../components/KidsForm';
 import { KindSheet } from '../components/KindPicker';
 import { DEFAULT_PREFS, NO_PREFS, disablePush, enablePush, pushState, pushSupport, savePushPrefs, testPush, type PushPrefs } from '../lib/push';
 
-import { callName } from '../lib/korean';
+import { callNames } from '../lib/korean';
 import { AlbumSwitcher } from './AlbumSwitcher';
 import { startCompose } from './Compose';
 import s from './Settings.module.css';
@@ -209,7 +209,7 @@ function TextSizeSheet({ open, onClose }: { open: boolean; onClose: () => void }
   const setTextSize = useSession((st) => st.setTextSize);
   return (
     <Sheet open={open} onClose={onClose} title="글자 크기">
-      <p className={s.preview}>{album && album.kind !== 'baby' ? '오늘도 모두 웃고 있어요 🙂' : `${album?.babyName ? `${callName(album.babyName)}가` : '아기가'} 웃고 있어요 🙂`}</p>
+      <p className={s.preview}>{album && album.kind !== 'baby' ? '오늘도 모두 웃고 있어요 🙂' : `${album?.babyName ? `${callNames(album.babyName)}가` : '아기가'} 웃고 있어요 🙂`}</p>
       <div className={s.options}>
         {TEXT_SIZES.map((t) => (
           <button key={t.value} className={s.option} onClick={() => setTextSize(t.value)} aria-pressed={textSize === t.value} data-value={t.value}>
@@ -324,9 +324,17 @@ export function AlbumSettings() {
   // 따로 보기 그룹 (관리자만 봐요)
   const circles = useAlbumCircles(album.id, isOwner);
   // 내가 초대할 때 쓰는 코드: 따로 보기 그룹에 있으면 그 그룹 코드 (초대받은 사람도 같은 그룹으로)
-  const [myCode, setMyCode] = useState(album.inviteCode);
-  useEffect(() => { let live = true; api.myInviteCode(album.id, album.inviteCode).then((c) => live && setMyCode(c)); return () => { live = false; }; }, [album.id, album.inviteCode]);
-  const code = `${myCode.slice(0, 4)}-${myCode.slice(4)}`;
+  // (관리자는 그룹에 없어서 앨범 코드 그대로. 다른 사람은 받아 온 뒤에 보여 줘요 — 그 전에 앨범 코드를 복사하면 공통 가족으로 초대돼요)
+  const codeKey = `${album.id}:${album.inviteCode}`;
+  const [mine, setMine] = useState<{ key: string; code: string } | null>(null);
+  useEffect(() => {
+    if (isOwner) return;
+    let live = true;
+    api.myInviteCode(album.id, album.inviteCode).then((c) => { if (live && c) setMine({ key: codeKey, code: c }); });
+    return () => { live = false; };
+  }, [codeKey, isOwner]); // eslint-disable-line react-hooks/exhaustive-deps
+  const myCode = isOwner ? album.inviteCode : mine?.key === codeKey ? mine.code : '';
+  const code = myCode ? `${myCode.slice(0, 4)}-${myCode.slice(4)}` : '…';
   const alone = members.length <= 1;
   const isBaby = album.kind === 'baby';
   const since = albumSince(album);
@@ -388,7 +396,7 @@ export function AlbumSettings() {
           ? '가족뿐 아니라 초대받은 누구나 멤버가 될 수 있어요. 멤버를 누르면 부관리자로 정하거나 관리자를 넘길 수 있어요. 부관리자도 앨범 정보 · 기념일 · 초대 코드를 관리하고 관리자만 게시물을 봐요.'
           : isAdmin ? '나는 부관리자예요. 앨범 정보 · 기념일 · 초대 코드를 관리하고, 일반 멤버를 내보낼 수 있어요.' : undefined}>
           <Row icon={<Icon name="users" size={22} />} label="멤버" detail={`${members.length}명`} onClick={() => setSheet('members')} data-row="members" />
-          <Row icon={<Icon name="key" size={22} />} label="초대 코드" detail={code} onClick={async () => { if (await copyText(myCode)) toast('초대 코드를 복사했어요'); }} chevron={false} data-row="invite-code" />
+          <Row icon={<Icon name="key" size={22} />} label="초대 코드" detail={code} onClick={async () => { if (myCode && await copyText(myCode)) toast('초대 코드를 복사했어요'); }} chevron={false} data-row="invite-code" />
           {isAdmin && <Row icon={<Icon name="refresh" size={22} />} label="초대 코드 새로 만들기" onClick={newCode} chevron={false} data-row="new-code" />}
         </Group>
 
@@ -571,7 +579,7 @@ export function NotifySettings() {
             const only = circleName(d.circle);
             return (
               <Row key={d.id} icon={<Emoji e={d.birthday ? '🎂' : '🎉'} />}
-                label={<Two title={d.name} sub={`${d.lunar ? lunarLabel(d.lunar) : fmtDate(d.date)} · ${repeatLabel(d)}${d.lunar && u ? ` · 다음 양력 ${fmtShort(u.date)}` : ''}${only ? ` · ‘${only}’만` : ''}`} />}
+                label={<Two title={d.name} sub={`${d.lunar ? lunarLabel(d.lunar) : fmtDate(d.date)} · ${repeatLabel(d)}${d.lunar && u ? ` · 다음 양력 ${fmtShort(u.date)}` : ''}${only ? ` · ‘${only}’만` : d.circle && isAdmin && !isOwner ? ' · 관리자만 바꿔요' : ''}`} />}
                 detail={u ? (u.daysLeft ? `D-${u.daysLeft.toLocaleString()}` : '오늘') : undefined}
                 onClick={isAdmin && (!d.circle || isOwner) ? () => nav(`/settings/album/day/${d.id}`) : undefined} data-day={d.id} />
             );

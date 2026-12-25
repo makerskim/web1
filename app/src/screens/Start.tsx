@@ -10,7 +10,7 @@ import { progress, toast } from '../components/ui';
 import { useSession } from '../state/session';
 import * as api from '../lib/api';
 import { childName, isBorn, newChild, spaceAmp, suggestAlbumName, termDays, type Child } from '../lib/kids';
-import { callName } from '../lib/korean';
+import { callNames } from '../lib/korean';
 import { ymd } from '../lib/dates';
 import { DateField } from '../components/DatePicker';
 import type { AlbumKind } from '../lib/types';
@@ -165,7 +165,7 @@ export function JoinAlbum() {
             <motion.div key="found" initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} className={s.found}>
               <Logo size={56} />
               <h2>{info.name}</h2>
-              <p>{info.kind === 'group' ? '모임 사진을 함께 볼 수 있어요' : info.kind === 'baby' && info.babyName ? `${callName(info.babyName)}의 사진을 함께 볼 수 있어요` : '가족 사진을 함께 볼 수 있어요'}</p>
+              <p>{info.kind === 'group' ? '모임 사진을 함께 볼 수 있어요' : info.kind === 'baby' && info.babyName ? `${callNames(info.babyName)}의 사진을 함께 볼 수 있어요` : '가족 사진을 함께 볼 수 있어요'}</p>
             </motion.div>
           ) : (
             <p className={s.codeHelp}>{info === null ? '코드가 맞지 않아요. 초대한 사람에게 새 코드를 받아 주세요.' : '받은 초대 코드 8자리를 넣어 주세요.'}</p>

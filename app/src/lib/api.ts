@@ -179,10 +179,13 @@ export async function commonMembers(albumId: string): Promise<Set<string> | null
   const { data, error } = await sb.rpc('common_members', { p_family: albumId });
   return error || !Array.isArray(data) ? null : new Set(data as string[]);
 }
-/** 내가 초대할 때 쓰는 코드 (따로 보기 그룹에 있으면 그 그룹 코드) */
-export async function myInviteCode(albumId: string, fallback: string) {
+/** 내가 초대할 때 쓰는 코드 (따로 보기 그룹에 있으면 그 그룹 코드)
+ *  데이터베이스가 예전이면(함수 없음) 앨범 코드. 인터넷이 끊기는 등 다른 문제면 null
+ *  (그룹 사람에게 앨범 코드를 잘못 주면, 초대받은 사람이 공통 가족이 돼서 다른 그룹이 다 보여요) */
+export async function myInviteCode(albumId: string, fallback: string): Promise<string | null> {
   const { data, error } = await sb.rpc('my_invite_code', { p_family: albumId });
-  return !error && typeof data === 'string' && data ? data : fallback;
+  if (error) return error.code === 'PGRST202' || error.code === '42883' ? fallback : null;
+  return typeof data === 'string' && data ? data : fallback;
 }
 
 export async function createAlbum(p: { name: string; children: Child[]; bio?: string; displayName: string; avatar: string; kind?: AlbumKind; since?: string | null }) {

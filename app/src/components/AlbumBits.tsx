@@ -184,8 +184,9 @@ function CoverPicker({ open, onClose, onPick }: { open: boolean; onClose: () => 
     let live = true;
     // '관리자만' 게시물의 사진은 고를 수 없어요 (앨범 사진은 모든 멤버에게 보여서)
     // 따로 보기 그룹 사람이 올린 사진도 빼요 (다른 그룹 사람에게 보이면 안 돼서). 나간 사람 사진은 모두에게 보여요
-    Promise.all([api.allPhotos(album.id, { everyone: true }), api.commonMembers(album.id)]).then(([l, common]) => {
-      const members = new Set(useSession.getState().members.map((m) => m.userId));
+    // 멤버 목록은 새로 받아요 (받아 둔 목록이 비어 있으면 그룹 사람을 '나간 사람'으로 잘못 알아요)
+    Promise.all([api.allPhotos(album.id, { everyone: true }), api.commonMembers(album.id), api.members(album.id)]).then(([l, common, list]) => {
+      const members = new Set(list.map((m) => m.userId));
       if (live) setItems(common ? l.filter((it) => common.has(it.authorId) || !members.has(it.authorId)) : l);
     }, (e) => { toast((e as Error).message); onClose(); });
     return () => { live = false; };

@@ -13,3 +13,6 @@
 .targets button { padding: 7px 14px; border-radius: var(--r-full); background: var(--c-fill); color: var(--c-label-2); font-size: var(--t-sub); font-weight: 600; }
 .targets button.targetOn { background: var(--c-accent-soft); color: var(--c-accent-strong); box-shadow: inset 0 0 0 1.5px var(--c-accent-strong); }
 .targetNote { margin: calc(var(--s-2) * -1) 0 0; text-align: center; font-size: var(--t-footnote); color: var(--c-label-3); }
+.qrWait { display: block; width: 148px; height: 148px; border-radius: 8px; background: var(--c-fill); animation: qrWait 1s ease-in-out infinite alternate; }
+@keyframes qrWait { to { opacity: .45; } }
+.nowrap { white-space: nowrap; }

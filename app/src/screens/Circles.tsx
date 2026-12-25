@@ -13,7 +13,7 @@ import { editNote } from '../components/AlbumBits';
 import { useAlbum, useSession } from '../state/session';
 import { loadCircles, useAlbumCircles } from '../lib/circles';
 import { fmtCode, shareInvite } from './Invite';
-import { obj } from '../lib/korean';
+import { ieyo, obj } from '../lib/korean';
 import { fmtShort } from '../lib/dates';
 import * as api from '../lib/api';
 import type { Member } from '../lib/types';
@@ -122,7 +122,7 @@ export function Circles() {
         {loaded && list.map((c) => {
           const inIt = others.filter((m) => memberOf[m.userId] === c.id);
           return (
-            <Group key={c.id} title={c.name} footer={`초대 코드 ${fmtCode(c.inviteCode)} · 이 링크로 들어오면 처음부터 ‘${c.name}’이에요`}>
+            <Group key={c.id} title={c.name} footer={<>초대 코드 {fmtCode(c.inviteCode)} · 이 링크로 들어오면 처음부터 <span style={{ whiteSpace: 'nowrap' }}>‘{c.name}’{ieyo(c.name)}</span></>}>
               {inIt.map(person)}
               <Row icon={<Icon name="plus" size={18} />} label="멤버 넣기" onClick={() => addTo(c.id)} chevron={false} data-circle-add={c.id} />
               <Row icon={<Icon name="send" size={18} />} label="초대 링크 보내기" onClick={() => shareInvite(album, c.inviteCode)} chevron={false} data-circle-share={c.id} />
