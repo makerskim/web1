@@ -932,7 +932,8 @@ create policy circles_select on public.circles for select to authenticated using
 drop policy if exists circle_members_select on public.circle_members;
 create policy circle_members_select on public.circle_members for select to authenticated using (public.is_owner(family_id));
 drop policy if exists member_notes_select on public.member_notes;
-create policy member_notes_select on public.member_notes for select to authenticated using (public.is_owner(family_id));
+-- 메모는 관리자 · 부관리자가 봐요 (붙이고 고치는 건 관리자만)
+create policy member_notes_select on public.member_notes for select to authenticated using (public.is_admin(family_id));
 
 drop policy if exists comments_delete on public.comments;
 create policy comments_delete on public.comments for delete to authenticated

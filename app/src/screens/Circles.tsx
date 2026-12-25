@@ -79,7 +79,7 @@ export function Circles() {
     const v = await menu<string>([
       ...list.filter((c) => c.id !== cur).map((c) => ({ label: `‘${c.name}’에 넣기`, value: c.id, icon: 'users' as const })),
       ...(cur ? [{ label: '그룹에서 빼기 (모두에게 보여요)', value: '', icon: 'logout' as const }] : []),
-      { label: notes[m.userId] ? '메모 고치기' : '메모 붙이기 (관리자만 보여요)', value: 'note', icon: 'edit' as const },
+      { label: notes[m.userId] ? '메모 고치기' : '메모 붙이기 (관리자 · 부관리자만 보여요)', value: 'note', icon: 'edit' as const },
     ], who(m));
     if (v === null) return;
     if (v === 'note') {
