@@ -1,7 +1,7 @@
 // 가족 탭과 앨범 설정이 함께 쓰는 것: 가족 목록 시트, 앨범 사진 바꾸기
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Sheet, afterBack, confirm, menu, progress, toast } from './ui';
+import { Sheet, afterBack, confirm, menu, progress, toast, askText } from './ui';
 import { PeopleList, PersonRow } from './People';
 import { Photo } from './Photo';
 import { usePhotoURL } from '../hooks/usePhoto';
@@ -10,6 +10,7 @@ import { useAlbum, useSession } from '../state/session';
 import type { Album, Member } from '../lib/types';
 import * as api from '../lib/api';
 import { useMyDrive } from '../lib/drive';
+import { loadCircles, useAlbumCircles } from '../lib/circles';
 import { askDriveLink } from '../state/actions';
 import { squarePhoto } from '../lib/image';
 import { obj } from '../lib/korean';
@@ -24,8 +25,11 @@ export function MembersSheet({ open, onClose }: { open: boolean; onClose: () => 
   const me = useSession((st) => st.me);
   const members = useSession((st) => st.members);
   useEffect(() => { if (open) useSession.getState().loadMembers().catch(() => {}); }, [open]);
+  const isOwner = album?.myRole === 'owner';
+  // 따로 보기 그룹 · 관리자 메모 (관리자에게만): 이름 옆에 보이고, ⋯ 에서 정해요
+  const circles = useAlbumCircles(album?.id, isOwner && open);
   if (!album || !me) return null;
-  const isOwner = album.myRole === 'owner';
+  const circleName = (uid: string) => circles.list.find((c) => c.id === circles.memberOf[uid])?.name;
   const canManageRow = (m: Member) => m.userId !== me.id && (isOwner || (album.myRole === 'admin' && m.role === 'member'));
 
   const manage = async (uid: string) => {
@@ -33,12 +37,26 @@ export function MembersSheet({ open, onClose }: { open: boolean; onClose: () => 
     const v = await menu<string>([
       ...(isOwner ? [
         m.role === 'admin' ? { label: '부관리자에서 빼기', value: 'member', icon: 'shield' as const } : { label: '부관리자로 정하기', value: 'admin', icon: 'shield' as const },
+        { label: circles.notes[uid] ? `메모 고치기 (‘${circles.notes[uid]}’)` : '메모 붙이기 (관리자만 보여요)', value: 'note', icon: 'edit' as const },
         { label: '관리자 넘기기', value: 'transfer', icon: 'crown' as const },
+        ...(circles.list.length ? [{ label: circleName(uid) ? `따로 보기: ‘${circleName(uid)}’ (바꾸기)` : '따로 보기 그룹에 넣기', value: 'circle', icon: 'users' as const }] : []),
       ] : []),
       { label: '앨범에서 내보내기', value: 'remove', icon: 'logout' as const, danger: true },
-    ], m.displayName);
+    ], circles.notes[uid] ? `${m.displayName} · ${circles.notes[uid]}` : m.displayName);
     try {
+      if (v === 'note') await editNote(album.id, m, circles.notes[uid] || '');
       if (v === 'admin' || v === 'member') { await api.setRole(album.id, uid, v); toast(v === 'admin' ? `${obj(m.displayName)} 부관리자로 정했어요` : '부관리자에서 뺐어요'); }
+      if (v === 'circle') {
+        const cur = circles.memberOf[uid];
+        const to = await menu<string>([
+          ...circles.list.filter((c) => c.id !== cur).map((c) => ({ label: `‘${c.name}’에 넣기`, value: c.id, icon: 'users' as const })),
+          ...(cur ? [{ label: '그룹에서 빼기 (모두에게 보여요)', value: '', icon: 'logout' as const }] : []),
+        ], m.displayName);
+        if (to === null) return;
+        await api.setMemberCircle(album.id, uid, to || null);
+        await loadCircles(album.id);
+        toast(to ? `${obj(m.displayName)} ‘${circles.list.find((c) => c.id === to)?.name}’에 넣었어요` : '그룹에서 뺐어요');
+      }
       if (v === 'transfer') {
         if (!(await confirm({ title: `${m.displayName}에게 관리자를 넘길까요?`, message: '관리자는 한 명이에요. 넘기면 나는 부관리자가 되고, 부관리자를 정하거나 앨범을 지우는 건 새 관리자만 할 수 있어요.', ok: '넘기기' }))) return;
         await api.transferOwner(album.id, uid);
@@ -64,13 +82,22 @@ export function MembersSheet({ open, onClose }: { open: boolean; onClose: () => 
     <Sheet open={open} onClose={onClose} title={`멤버 ${members.length}명`}>
       <PeopleList>
         {ordered.map((m) => (
-          <PersonRow key={m.userId} m={m} me={m.userId === me.id} action={canManageRow(m)
+          <PersonRow key={m.userId} m={m} me={m.userId === me.id} tag={circleName(m.userId)} note={circles.notes[m.userId]} action={canManageRow(m)
             ? <button className={s.more} onClick={() => manage(m.userId)} aria-label={`${m.displayName} 관리`} data-member={m.userId}><Icon name="more" size={20} /></button>
             : undefined} />
         ))}
       </PeopleList>
     </Sheet>
   );
+}
+
+/** 관리자 메모 쓰기 (관리자에게만 보여요 · 비우면 지워요) */
+export async function editNote(albumId: string, m: Member, cur: string) {
+  const t = await askText({ title: `${m.displayName} 메모`, message: '관리자에게만 보여요. 이름이 같은 사람을 구별할 때 써요.\n비우고 저장하면 지워져요.', value: cur, placeholder: '예) 새아버지', maxLength: 20 });
+  if (t === null || t.trim() === cur) return;
+  await api.setMemberNote(albumId, m.userId, t);
+  await loadCircles(albumId);
+  toast(t.trim() ? '메모를 붙였어요 (관리자에게만 보여요)' : '메모를 지웠어요');
 }
 
 // ---------- '씩씩이 & 튼튼이' (가운데 &는 가볍게) ----------
@@ -156,7 +183,11 @@ function CoverPicker({ open, onClose, onPick }: { open: boolean; onClose: () => 
     if (!open || !album) return;
     let live = true;
     // '관리자만' 게시물의 사진은 고를 수 없어요 (앨범 사진은 모든 멤버에게 보여서)
-    api.allPhotos(album.id, { everyone: true }).then((l) => live && setItems(l), (e) => { toast((e as Error).message); onClose(); });
+    // 따로 보기 그룹 사람이 올린 사진도 빼요 (다른 그룹 사람에게 보이면 안 돼서). 나간 사람 사진은 모두에게 보여요
+    Promise.all([api.allPhotos(album.id, { everyone: true }), api.commonMembers(album.id)]).then(([l, common]) => {
+      const members = new Set(useSession.getState().members.map((m) => m.userId));
+      if (live) setItems(common ? l.filter((it) => common.has(it.authorId) || !members.has(it.authorId)) : l);
+    }, (e) => { toast((e as Error).message); onClose(); });
     return () => { live = false; };
   }, [open, album?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!album) return null;

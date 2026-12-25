@@ -11,9 +11,12 @@ export const albumSince = (a: Pick<Album, 'since' | 'createdAt'>) => a.since || 
 // 그날이 이 기념일인지 · 다음 그날 (매년 · 매월 · 매주 · N일마다 · 100일·주년 · 한 번, 음력도): lib/days.ts
 export { dayLabelOn, nextDay } from './days';
 
+/** 나에게 보이는 기념일 전부: 모두에게 보이는 것 + 따로 보기 그룹 것 */
+export const allDays = (a: Pick<Album, 'days'> & Partial<Pick<Album, 'circleDays'>>) => [...(a.days || []), ...(a.circleDays || [])];
+
 /** 가까운 기념일부터 n개 */
-export function upcomingDays(a: Pick<Album, 'days'>, n = 2, at: Date = new Date()) {
-  return (a.days || []).map((d) => nextDay(d, at)).filter((x): x is NonNullable<typeof x> => !!x)
+export function upcomingDays(a: Pick<Album, 'days'> & Partial<Pick<Album, 'circleDays'>>, n = 2, at: Date = new Date()) {
+  return allDays(a).map((d) => nextDay(d, at)).filter((x): x is NonNullable<typeof x> => !!x)
     .sort((x, y) => x.daysLeft - y.daysLeft).slice(0, n);
 }
 
@@ -34,7 +37,7 @@ export function noticesFor(a: Album, at: Date = new Date(), within = 7): Notice[
     const n = since && toDate(since) ? nextMilestone(since, 'together', at) : null;
     if (n) add({ key: 'since', emoji: '🎉', label: `우리 ${a.kind === 'family' ? '가족' : '모임'}의 ${n.label}`, date: n.date, daysLeft: n.daysLeft, birthday: false });
   }
-  for (const d of a.days || []) {
+  for (const d of allDays(a)) {
     const n = nextDay(d, at);
     if (n) add({ key: d.id, emoji: d.birthday ? '🎂' : '🎉', label: n.label, date: n.date, daysLeft: n.daysLeft, birthday: d.birthday });
   }
@@ -49,7 +52,7 @@ export function postTag(a: Album | null | undefined, at: string) {
   const since = albumSince(a);
   const m = since ? groupMilestone(since, at) : '';
   if (m) return `${m} 🎉`;
-  for (const d of a.days || []) {
+  for (const d of allDays(a)) {
     const l = dayLabelOn(d, at);
     if (l) return `${l} 🎉`;
   }

@@ -9,20 +9,28 @@ import { afterBack, confirm, toast, useOnce } from '../components/ui';
 import { useAlbum, useSession } from '../state/session';
 import * as api from '../lib/api';
 import { fmtDay, ymd } from '../lib/dates';
-import { albumSince } from '../lib/album';
+import { albumSince, allDays } from '../lib/album';
+import { loadCircles, useAlbumCircles } from '../lib/circles';
 import { LUNAR_MAX_YEAR, LUNAR_MIN_YEAR, MAX_DAYS, REPEATS, hasLeapMonth, lunarLabel, lunarMonthDays, lunarToSolar, nextDays, solarToLunar } from '../lib/days';
 import { hasBatchim } from '../lib/korean';
 import { uuid } from '../lib/uuid';
 import { canManage, type Anniversary, type DayRepeat, type LunarDate } from '../lib/types';
 import s from './Settings.module.css';
 
+// 그룹 기념일 id 앞에 붙은 그룹 ID를 떼요
+const baseId = (id: string) => id.replace(/^[0-9a-f-]{36}:/, '');
 const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 
 export function DayEdit() {
   const album = useAlbum()!;
   const nav = useNavigate();
   const { id } = useParams();
-  const old = album.days.find((d) => d.id === id);
+  const isOwner = album.myRole === 'owner';
+  // 따로 보기 그룹 기념일도 (관리자는 모든 그룹 것을 봐요)
+  const old = allDays(album).find((d) => d.id === id);
+  const circles = useAlbumCircles(album.id, isOwner);
+  // 보일 사람: '' = 모두, 그룹 ID = 그 그룹과 공통 가족만
+  const [scope, setScope] = useState(old?.circle ?? '');
   const [birthday, setBirthday] = useState(old?.birthday ?? false);
   const [name, setName] = useState(old?.name ?? '');
   const [date, setDate] = useState<string | null>(old?.date ?? null);
@@ -67,7 +75,7 @@ export function DayEdit() {
     if (!theDate) return null;
     const n = Math.round(Number(every));
     return {
-      id: old?.id ?? uuid(), name: name.trim() || (birthday ? '생일' : '기념일'), date: theDate, birthday, repeat, yearly: repeat === 'yearly',
+      id: old ? baseId(old.id) : uuid(), name: name.trim() || (birthday ? '생일' : '기념일'), date: theDate, birthday, repeat, yearly: repeat === 'yearly',
       ...(repeat === 'days' ? { every: Number.isFinite(n) ? Math.min(10000, Math.max(2, n)) : 100 } : {}),
       ...(lunar ? { lunar } : {}),
     };
@@ -82,21 +90,54 @@ export function DayEdit() {
     if (!theDate) return toast('날짜를 골라 주세요');
     if (repeat === 'days' && !(Number(every) >= 2)) return toast('며칠마다인지 2 이상으로 적어 주세요');
     const day = draft()!;
-    const days = old ? album.days.map((x) => (x.id === old.id ? day : x)) : [...album.days, day];
-    if (days.length > MAX_DAYS) return toast(`기념일은 ${MAX_DAYS}개까지 넣을 수 있어요`);
+    const from = old ? old.circle ?? '' : null; // 원래 있던 곳 (새로 만들면 null)
+    const to = isOwner ? scope : '';
+    // 그룹 목록 (그룹 기념일의 id에는 앞에 그룹 ID가 붙어 있어요)
+    const circleList = (cid: string) => circles.list.find((c) => c.id === cid)?.days || [];
+    // 그룹 목록을 받기 전에 저장하면 그 그룹의 다른 기념일이 지워질 수 있어요
+    if ((to || from) && !circles.loaded) return toast('잠시 후 다시 눌러 주세요');
     try {
-      await api.updateAlbum(album.id, { days });
-      useSession.getState().patchAlbum({ days });
+      // 새 자리에 먼저 넣고, 옮겼으면 원래 자리에서 빼요 (중간에 실패해도 사라지지 않게)
+      if (to === '') {
+        const days = from === '' ? album.days.map((x) => (x.id === old!.id ? day : x)) : [...album.days, day];
+        if (days.length > MAX_DAYS) return toast(`기념일은 ${MAX_DAYS}개까지 넣을 수 있어요`);
+        await api.updateAlbum(album.id, { days });
+        useSession.getState().patchAlbum({ days });
+      } else {
+        const list = circleList(to);
+        const days = from === to ? list.map((x) => (x.id === old!.id ? day : x)) : [...list, day];
+        if (days.length > MAX_DAYS) return toast(`그룹 기념일은 ${MAX_DAYS}개까지 넣을 수 있어요`);
+        await api.setCircleDays(to, days);
+      }
+      if (from !== null && from !== to) {
+        if (from === '') {
+          const days = album.days.filter((x) => x.id !== old!.id);
+          await api.updateAlbum(album.id, { days });
+          useSession.getState().patchAlbum({ days });
+        } else await api.setCircleDays(from, circleList(from).filter((x) => x.id !== old!.id));
+      }
+      await refreshCircleDays();
       toast('저장했어요');
       nav(-1);
     } catch (e) { toast((e as Error).message); }
   };
+  // 그룹 기념일을 바꿨으면 홈 공지 · 목록에도
+  const refreshCircleDays = async () => {
+    if (isOwner) await loadCircles(album.id);
+    useSession.getState().patchAlbum({ circleDays: await api.circleDays(album.id) });
+  };
   const remove = async () => {
     if (!old || !(await confirm({ title: `‘${old.name}’${hasBatchim(old.name) ? '을' : '를'} 지울까요?`, ok: '지우기', danger: true }))) return;
-    const days = album.days.filter((x) => x.id !== old.id);
+    if (old.circle && !circles.loaded) return toast('잠시 후 다시 눌러 주세요');
     try {
-      await api.updateAlbum(album.id, { days });
-      useSession.getState().patchAlbum({ days });
+      if (old.circle) {
+        await api.setCircleDays(old.circle, (circles.list.find((c) => c.id === old.circle)?.days || []).filter((x) => x.id !== old.id));
+        await refreshCircleDays();
+      } else {
+        const days = album.days.filter((x) => x.id !== old.id);
+        await api.updateAlbum(album.id, { days });
+        useSession.getState().patchAlbum({ days });
+      }
       toast('지웠어요');
       // 확인 창의 기록이 빠진 다음 뒤로 (겹치면 사파리는 한 번만 가요)
       await afterBack();
@@ -104,11 +145,12 @@ export function DayEdit() {
     } catch (e) { toast((e as Error).message); }
   };
 
-  if (!isAdmin) {
+  // 그룹 기념일은 관리자만 (그룹 이름 · 다른 그룹은 관리자만 알아요)
+  if (!isAdmin || (old?.circle && !isOwner)) {
     return (
       <Page>
         <TopBar back title="기념일" />
-        <div className={s.page}><p className={s.ownerOnly}>기념일은 관리자 · 부관리자만 바꿀 수 있어요.</p></div>
+        <div className={s.page}><p className={s.ownerOnly}>{old?.circle ? '이 기념일은 관리자만 바꿀 수 있어요.' : '기념일은 관리자 · 부관리자만 바꿀 수 있어요.'}</p></div>
       </Page>
     );
   }
@@ -135,6 +177,19 @@ export function DayEdit() {
         <Group>
           <Field label="이름" value={name} onChange={(e) => setName(e.target.value)} maxLength={20} placeholder={birthday ? '예) 아빠 생일' : '예) 결혼기념일'} name="day-name" autoComplete="off" />
         </Group>
+
+        {/* 따로 보기 그룹이 있으면 (관리자): 누구에게 보일지 */}
+        {isOwner && circles.list.length > 0 && (
+          <Group title="보일 사람" footer={scope
+            ? `‘${circles.list.find((c) => c.id === scope)?.name}’ 사람과 공통 가족에게만 홈 공지 · 알림이 가요. 다른 그룹에는 안 보여요.`
+            : '모든 멤버에게 보여요.'}>
+            <div className={s.presets} role="radiogroup" aria-label="보일 사람" style={{ padding: 'var(--s-3) var(--s-4)', margin: 0 }} data-f="day-scope">
+              {[{ id: '', name: '모두' }, ...circles.list].map((c) => (
+                <button key={c.id} type="button" role="radio" className={s.preset} aria-pressed={scope === c.id} aria-checked={scope === c.id} onClick={() => setScope(c.id)} data-scope={c.id}>{c.name}</button>
+              ))}
+            </div>
+          </Group>
+        )}
 
         {/* 날짜: 양력 · 음력 */}
         <Group title="날짜" footer={lunar

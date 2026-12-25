@@ -18,6 +18,7 @@ import { Activity, activitySeenAt } from './screens/Activity';
 import { AlbumHome } from './screens/AlbumHome';
 import { PostPage } from './screens/PostPage';
 import { Settings, AccountSettings, DeleteAccount, AlbumSettings, AlbumInfo, UploadSettings, NotifySettings, Install } from './screens/Settings';
+import { Circles } from './screens/Circles';
 import { DayEdit } from './screens/DayEdit';
 import { ComposeHost, startCompose } from './screens/Compose';
 import { Memories } from './screens/Memories';
@@ -149,6 +150,7 @@ function Shell() {
         <Route path="/settings/album" element={<AlbumSettings />} />
         {/* 고치는 화면은 앨범마다 새로 (다른 앨범으로 바뀌면 이전 앨범 값을 저장하지 않게) */}
         <Route path="/settings/album/info" element={<AlbumInfo key={album?.id} />} />
+        <Route path="/settings/album/circles" element={<Circles key={album?.id} />} />
         <Route path="/settings/album/day/:id" element={<DayEdit key={album?.id} />} />
         <Route path="/settings/storage" element={<Navigate to="/settings/upload" replace />} />
         <Route path="/settings/drive" element={<Navigate to="/settings/upload" replace />} />

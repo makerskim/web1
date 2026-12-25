@@ -29,7 +29,12 @@ export interface Anniversary {
   lunar?: LunarDate;
   /** 예전 앱과 맞추려고: 매년이면 true */
   yearly: boolean;
+  /** 따로 보기 그룹의 기념일이면 그 그룹 ID (그 그룹과 공통 가족에게만 보여요) */
+  circle?: string;
 }
+
+/** 따로 보기 그룹 (관리자만 봐요): 서로 다른 그룹 사람끼리는 서로 안 보여요 */
+export interface Circle { id: string; name: string; inviteCode: string; days: Anniversary[] }
 
 export interface Album {
   id: string;
@@ -51,8 +56,10 @@ export interface Album {
   kind: AlbumKind;
   /** 가족·모임 앨범의 시작일 'YYYY-MM-DD' (없으면 앨범을 만든 날) */
   since: string | null;
-  /** 기념일 (모든 앨범) */
+  /** 기념일 (모든 앨범) — 모두에게 보이는 것 */
   days: Anniversary[];
+  /** 나에게 보이는 따로 보기 그룹 기념일 (circle에 그룹 ID) */
+  circleDays: Anniversary[];
   createdAt: string;
   myRole: Role;
   myName: string;

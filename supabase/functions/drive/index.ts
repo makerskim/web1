@@ -422,6 +422,17 @@ function celebrations(f: Fam, today: string) {
   return out;
 }
 
+// 따로 보기: 누가 어느 그룹인지 (그룹 표가 아직 없으면 빈 목록)
+async function circlesOf(albumId: string) {
+  const { data } = await admin.from('circle_members').select('user_id, circle_id').eq('family_id', albumId);
+  return new Map(((data || []) as { user_id: string; circle_id: string }[]).map((m) => [m.user_id, m.circle_id]));
+}
+// 서로 다른 그룹끼리만 안 보여요 (그룹이 없는 사람 · 같은 그룹은 보여요)
+const sees = (circleOf: Map<string, string>, a: string, b: string) => {
+  const x = circleOf.get(a), y = circleOf.get(b);
+  return !x || !y || x === y;
+};
+
 // 매일 아침: 앨범마다 오늘 챙길 날 + N년 전 오늘 사진
 async function daily() {
   const today = kstToday();
@@ -429,28 +440,47 @@ async function daily() {
   const { data: fams } = await admin.from('families').select('id, name, kind, since, created_at, children, days');
   let sent = 0;
   for (const f of (fams || []) as Fam[]) {
-    const cel = celebrations(f, today);
+    const common = celebrations(f, today);
+    // 따로 보기 그룹마다 그 그룹 기념일 (그룹 사람과 공통 가족에게만)
+    const { data: circs } = await admin.from('circles').select('id, days').eq('family_id', f.id);
+    const circleCel = new Map(((circs || []) as { id: string; days: Day[] }[])
+      .map((c) => [c.id, (Array.isArray(c.days) ? c.days : []).map((d) => dayLabelOn(d, today)).filter(Boolean)]));
+    const circleOf = await circlesOf(f.id);
     // N년 전 오늘은 모두에게 보이는 게시물만 ('관리자만' 게시물은 세지 않아요)
     // 날짜는 올린 날 기준
-    const { data: posts } = await admin.from('posts').select('id, created_at, photos').eq('family_id', f.id).eq('visibility', 'all').lt('created_at', `${today}T00:00:00+09:00`);
-    const old = (posts || []).filter((p: { created_at: string }) => new Date(new Date(p.created_at).getTime() + 9 * 3600000).toISOString().slice(5, 10) === md);
-    if (!cel.length && !old.length) continue;
+    const { data: posts } = await admin.from('posts').select('id, author_id, created_at, photos').eq('family_id', f.id).eq('visibility', 'all').lt('created_at', `${today}T00:00:00+09:00`);
+    const old = ((posts || []) as { author_id: string; created_at: string; photos: unknown[] }[])
+      .filter((p) => new Date(new Date(p.created_at).getTime() + 9 * 3600000).toISOString().slice(5, 10) === md);
+    if (!common.length && ![...circleCel.values()].some((l) => l.length) && !old.length) continue;
     if (!(await firstTime(`daily:${f.id}:${today}`))) continue;
-    const years = [...new Set(old.map((p: { created_at: string }) => +today.slice(0, 4) - new Date(new Date(p.created_at).getTime() + 9 * 3600000).getUTCFullYear()))].sort((a, b) => a - b);
-    const shots = old.reduce((n: number, p: { photos: unknown[] }) => n + (p.photos?.length || 0), 0);
-    const annivLine = cel.length ? `오늘은 ${isYeyo(cel.join(' · '))} 🎉` : '';
-    const memLine = old.length ? `${years[0]}년 전 오늘의 사진 ${shots}장이 있어요 · 눌러서 추억 보기` : '';
     const { data: mem } = await admin.from('members').select('user_id').eq('family_id', f.id);
-    const subs = await subsFor((mem || []).map((m: { user_id: string }) => m.user_id), 'all');
-    // 사람마다 고른 알림만 (기념일 · N년 전 오늘)
-    for (const [a, m] of [[true, true], [true, false], [false, true]] as const) {
-      const group = subs.filter((x) => wants(x, 'anniv') === a && wants(x, 'memory') === m);
-      const lines = [a ? annivLine : '', m ? memLine : ''].filter(Boolean);
-      if (!group.length || !lines.length) continue;
-      sent += await pushTo(group, {
-        title: f.name, body: lines.join('\n'), tag: `daily-${f.id}`,
-        url: m && old.length ? `#/open?album=${f.id}&to=${encodeURIComponent('/memories')}` : `#/open?album=${f.id}&to=${encodeURIComponent('/home')}`,
-      });
+    // 보는 사람 묶음: 그룹 ID마다, 그리고 그룹이 없는 사람(공통 가족 · 관리자)은 ''
+    const audiences = new Map<string, string[]>();
+    for (const m of (mem || []) as { user_id: string }[]) {
+      const k = circleOf.get(m.user_id) || '';
+      audiences.set(k, [...(audiences.get(k) || []), m.user_id]);
+    }
+    for (const [k, uids] of audiences) {
+      // 공통 가족은 모든 그룹 기념일, 그룹 사람은 공통 + 자기 그룹 것만
+      const cel = k ? [...common, ...(circleCel.get(k) || [])] : [...common, ...[...circleCel.values()].flat()];
+      // 다른 그룹 사람이 올린 사진은 세지 않아요
+      const mine = old.filter((p) => !k || !circleOf.get(p.author_id) || circleOf.get(p.author_id) === k);
+      if (!cel.length && !mine.length) continue;
+      const years = [...new Set(mine.map((p) => +today.slice(0, 4) - new Date(new Date(p.created_at).getTime() + 9 * 3600000).getUTCFullYear()))].sort((a, b) => a - b);
+      const shots = mine.reduce((n, p) => n + (p.photos?.length || 0), 0);
+      const annivLine = cel.length ? `오늘은 ${isYeyo(cel.join(' · '))} 🎉` : '';
+      const memLine = mine.length ? `${years[0]}년 전 오늘의 사진 ${shots}장이 있어요 · 눌러서 추억 보기` : '';
+      const subs = await subsFor(uids, 'all');
+      // 사람마다 고른 알림만 (기념일 · N년 전 오늘)
+      for (const [a, m] of [[true, true], [true, false], [false, true]] as const) {
+        const group = subs.filter((x) => wants(x, 'anniv') === a && wants(x, 'memory') === m);
+        const lines = [a ? annivLine : '', m ? memLine : ''].filter(Boolean);
+        if (!group.length || !lines.length) continue;
+        sent += await pushTo(group, {
+          title: f.name, body: lines.join('\n'), tag: `daily-${f.id}`,
+          url: m && mine.length ? `#/open?album=${f.id}&to=${encodeURIComponent('/memories')}` : `#/open?album=${f.id}&to=${encodeURIComponent('/home')}`,
+        });
+      }
     }
   }
   return sent;
@@ -685,7 +715,10 @@ Deno.serve(async (req) => {
         let mq = admin.from('members').select('user_id').eq('family_id', albumId).neq('user_id', user.id);
         if (p.visibility === 'owners') mq = mq.in('role', ['owner', 'admin']);
         const { data: mem } = await mq;
-        const subs = await subsFor((mem || []).map((m: { user_id: string }) => m.user_id), 'post');
+        // 따로 보기: 다른 그룹 사람에게는 알리지 않아요
+        const circleOf = await circlesOf(albumId);
+        const to = (mem || []).map((m: { user_id: string }) => m.user_id).filter((u: string) => sees(circleOf, u, user.id));
+        const subs = await subsFor(to, 'post');
         const cap = String(p.caption || '').replace(/\s+/g, ' ').trim();
         return json({ sent: await pushTo(subs, {
           title: fam?.name || 'Pastel Memories', tag: `post-${id}`,
@@ -701,8 +734,12 @@ Deno.serve(async (req) => {
       const { data: p } = await admin.from('posts').select('author_id, visibility').eq('id', c.post_id).maybeSingle();
       const { data: others } = await admin.from('comments').select('author_id').eq('post_id', c.post_id);
       const { data: mem } = await admin.from('members').select('user_id, role').eq('family_id', albumId);
+      // 따로 보기: 댓글 단 사람과 게시물을 올린 사람이 모두 보이는 사람에게만
+      const circleOf = await circlesOf(albumId);
       const canSee = new Set(((mem || []) as { user_id: string; role: string }[])
-        .filter((m) => p?.visibility !== 'owners' || m.role === 'owner' || m.role === 'admin' || m.user_id === p?.author_id).map((m) => m.user_id));
+        .filter((m) => p?.visibility !== 'owners' || m.role === 'owner' || m.role === 'admin' || m.user_id === p?.author_id)
+        .filter((m) => sees(circleOf, m.user_id, user.id) && (!p?.author_id || sees(circleOf, m.user_id, p.author_id)))
+        .map((m) => m.user_id));
       const to = [...new Set([p?.author_id, ...(others || []).map((o: { author_id: string }) => o.author_id)].filter((u): u is string => !!u && u !== user.id && canSee.has(u)))];
       const subs = await subsFor(to, 'comment');
       return json({ sent: await pushTo(subs, {

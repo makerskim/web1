@@ -142,15 +142,29 @@ function ToastHost() {
 }
 
 // ---------- 확인 창 ----------
-interface Ask { id: number; title: string; message?: string; ok: string; cancel: string; danger?: boolean; resolve: (v: boolean) => void }
+interface Ask {
+  id: number; title: string; message?: string; ok: string; cancel: string; danger?: boolean;
+  input?: { value: string; placeholder?: string; maxLength: number };
+  resolve: (v: boolean, text?: string) => void;
+}
 const useAsk = create<{ ask: Ask | null }>(() => ({ ask: null }));
 export function confirm(o: { title: string; message?: string; ok?: string; cancel?: string; danger?: boolean }) {
   return new Promise<boolean>((resolve) => useAsk.setState({ ask: { id: ++seq, ok: '확인', cancel: '취소', ...o, resolve } }));
 }
+/** 짧은 글 받기 (취소하면 null) */
+export function askText(o: { title: string; message?: string; value?: string; placeholder?: string; maxLength?: number; ok?: string }) {
+  return new Promise<string | null>((resolve) => useAsk.setState({ ask: {
+    id: ++seq, title: o.title, message: o.message, ok: o.ok || '저장', cancel: '취소',
+    input: { value: o.value ?? '', placeholder: o.placeholder, maxLength: o.maxLength ?? 20 },
+    resolve: (v, text) => resolve(v ? (text ?? '') : null),
+  } }));
+}
 
 function DialogHost() {
   const ask = useAsk((st) => st.ask);
-  const done = (v: boolean) => { ask?.resolve(v); useAsk.setState({ ask: null }); };
+  const [text, setText] = useState('');
+  useEffect(() => { setText(ask?.input?.value ?? ''); }, [ask?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const done = (v: boolean) => { ask?.resolve(v, text); useAsk.setState({ ask: null }); };
   useBackClose(!!ask, () => done(false));
   return createPortal(
     <AnimatePresence>
@@ -161,6 +175,11 @@ function DialogHost() {
             initial={{ scale: 0.92, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.96, opacity: 0 }} transition={spring}>
             <h2 id="dlg-t">{ask.title}</h2>
             {ask.message && <p>{ask.message}</p>}
+            {ask.input && (
+              <input className={s.dialogInput} value={text} onChange={(e) => setText(e.target.value)} maxLength={ask.input.maxLength}
+                placeholder={ask.input.placeholder} autoFocus enterKeyHint="done" name="ask-text"
+                onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) done(true); }} />
+            )}
             <div className={s.dialogBtns}>
               {ask.cancel && <button className={s.dialogBtn} onClick={() => done(false)}>{ask.cancel}</button>}
               <button className={`${s.dialogBtn} ${s.strong} ${ask.danger ? s.danger : ''}`} data-ok onClick={() => done(true)}>{ask.ok}</button>

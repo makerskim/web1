@@ -18,10 +18,11 @@ import { isIOS, isStandalone } from '../lib/device';
 import { installApp, useInstall } from '../lib/install';
 import { fmtDate, fmtShort, ymd } from '../lib/dates';
 import { MAX_DAYS, lunarLabel, repeatLabel } from '../lib/days';
-import { albumSince, kindInfo, sinceLabel, upcomingDays } from '../lib/album';
+import { albumSince, allDays, kindInfo, sinceLabel, upcomingDays } from '../lib/album';
 import { DatePickerSheet } from '../components/DatePicker';
 import { childName, isBorn, kidsLabel, kidsPatch, newChild, spaceAmp, suggestAlbumName, termDays, type Child } from '../lib/kids';
 import { canManage } from '../lib/types';
+import { useAlbumCircles } from '../lib/circles';
 import { KidsForm } from '../components/KidsForm';
 import { KindSheet } from '../components/KindPicker';
 import { DEFAULT_PREFS, NO_PREFS, disablePush, enablePush, pushState, pushSupport, savePushPrefs, testPush, type PushPrefs } from '../lib/push';
@@ -320,7 +321,12 @@ export function AlbumSettings() {
   const ownerName = members.find((m) => m.role === 'owner')?.displayName || '';
   const nav = useNavigate();
   const [sheet, setSheet] = useState<'members' | 'since' | 'kind' | null>(null);
-  const code = `${album.inviteCode.slice(0, 4)}-${album.inviteCode.slice(4)}`;
+  // 따로 보기 그룹 (관리자만 봐요)
+  const circles = useAlbumCircles(album.id, isOwner);
+  // 내가 초대할 때 쓰는 코드: 따로 보기 그룹에 있으면 그 그룹 코드 (초대받은 사람도 같은 그룹으로)
+  const [myCode, setMyCode] = useState(album.inviteCode);
+  useEffect(() => { let live = true; api.myInviteCode(album.id, album.inviteCode).then((c) => live && setMyCode(c)); return () => { live = false; }; }, [album.id, album.inviteCode]);
+  const code = `${myCode.slice(0, 4)}-${myCode.slice(4)}`;
   const alone = members.length <= 1;
   const isBaby = album.kind === 'baby';
   const since = albumSince(album);
@@ -382,9 +388,16 @@ export function AlbumSettings() {
           ? '가족뿐 아니라 초대받은 누구나 멤버가 될 수 있어요. 멤버를 누르면 부관리자로 정하거나 관리자를 넘길 수 있어요. 부관리자도 앨범 정보 · 기념일 · 초대 코드를 관리하고 관리자만 게시물을 봐요.'
           : isAdmin ? '나는 부관리자예요. 앨범 정보 · 기념일 · 초대 코드를 관리하고, 일반 멤버를 내보낼 수 있어요.' : undefined}>
           <Row icon={<Icon name="users" size={22} />} label="멤버" detail={`${members.length}명`} onClick={() => setSheet('members')} data-row="members" />
-          <Row icon={<Icon name="key" size={22} />} label="초대 코드" detail={code} onClick={async () => { if (await copyText(album.inviteCode)) toast('초대 코드를 복사했어요'); }} chevron={false} />
+          <Row icon={<Icon name="key" size={22} />} label="초대 코드" detail={code} onClick={async () => { if (await copyText(myCode)) toast('초대 코드를 복사했어요'); }} chevron={false} data-row="invite-code" />
           {isAdmin && <Row icon={<Icon name="refresh" size={22} />} label="초대 코드 새로 만들기" onClick={newCode} chevron={false} data-row="new-code" />}
         </Group>
+
+        {/* 따로 보기 (관리자만): 사이가 복잡한 가족을 그룹으로 나눠 서로 안 보이게 */}
+        {isOwner && (
+          <Group footer="사이가 복잡한 가족이 함께 있으면, 그룹으로 나눠 서로 다른 그룹끼리는 서로 안 보이게 할 수 있어요.">
+            <Row icon={<Icon name="users" size={22} />} label="따로 보기" detail={circles.list.length ? `그룹 ${circles.list.length}개` : '쓰지 않음'} onClick={() => nav('/settings/album/circles')} data-row="circles" />
+          </Group>
+        )}
 
         <Group title="사진" footer="사진·동영상은 올린 사람의 구글 드라이브에 저장돼요. 내려받으면 원본 화질 그대로예요.">
           <Row icon={<Icon name="cloud" size={22} />} label="사진 올리기 · 공유" detail="각자 구글 드라이브" onClick={() => nav('/settings/upload')} data-row="storage" />
@@ -481,7 +494,12 @@ export function NotifySettings() {
   const nav = useNavigate();
   const album = useAlbum()!;
   const isAdmin = canManage(album.myRole);
-  const upcoming = new Map(upcomingDays(album, MAX_DAYS).map((u) => [u.id, u]));
+  const isOwner = album.myRole === 'owner';
+  const days = allDays(album);
+  const upcoming = new Map(upcomingDays(album, days.length).map((u) => [u.id, u]));
+  // 따로 보기 그룹 기념일: 관리자에게만 어느 그룹 것인지 보여요
+  const circles = useAlbumCircles(album.id, isOwner);
+  const circleName = (cid?: string) => (cid ? circles.list.find((c) => c.id === cid)?.name : undefined);
   const support = pushSupport();
   const [st, setSt] = useState<{ on: boolean; prefs: PushPrefs; denied: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -548,17 +566,18 @@ export function NotifySettings() {
         )}
 
         <Group title="기념일 관리" footer={`기념일 일주일 전부터 홈 맨 위에 알려 주고, 당일엔 축하 문구가 떠요.${isAdmin ? '' : ' 기념일은 관리자 · 부관리자가 바꿔요.'}`}>
-          {album.days.map((d) => {
+          {days.map((d) => {
             const u = upcoming.get(d.id);
+            const only = circleName(d.circle);
             return (
               <Row key={d.id} icon={<Emoji e={d.birthday ? '🎂' : '🎉'} />}
-                label={<Two title={d.name} sub={`${d.lunar ? lunarLabel(d.lunar) : fmtDate(d.date)} · ${repeatLabel(d)}${d.lunar && u ? ` · 다음 양력 ${fmtShort(u.date)}` : ''}`} />}
+                label={<Two title={d.name} sub={`${d.lunar ? lunarLabel(d.lunar) : fmtDate(d.date)} · ${repeatLabel(d)}${d.lunar && u ? ` · 다음 양력 ${fmtShort(u.date)}` : ''}${only ? ` · ‘${only}’만` : ''}`} />}
                 detail={u ? (u.daysLeft ? `D-${u.daysLeft.toLocaleString()}` : '오늘') : undefined}
-                onClick={isAdmin ? () => nav(`/settings/album/day/${d.id}`) : undefined} data-day={d.id} />
+                onClick={isAdmin && (!d.circle || isOwner) ? () => nav(`/settings/album/day/${d.id}`) : undefined} data-day={d.id} />
             );
           })}
           {isAdmin && album.days.length < MAX_DAYS && <Row icon={<Icon name="plus" size={20} />} label="기념일 추가" onClick={() => nav('/settings/album/day/new')} data-row="day-add" />}
-          {!isAdmin && !album.days.length && <Row label="아직 기념일이 없어요" />}
+          {!isAdmin && !days.length && <Row label="아직 기념일이 없어요" />}
         </Group>
       </div>
     </Page>
