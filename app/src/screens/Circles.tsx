@@ -9,6 +9,7 @@ import { Sheet, confirm, menu, toast } from '../components/ui';
 import { Button } from '../components/Button';
 import { Icon } from '../components/Icon';
 import { Avatar } from '../components/Avatar';
+import { editNote } from '../components/AlbumBits';
 import { useAlbum, useSession } from '../state/session';
 import { loadCircles, useAlbumCircles } from '../lib/circles';
 import { fmtCode, shareInvite } from './Invite';
@@ -23,7 +24,7 @@ export function Circles() {
   const me = useSession((st) => st.me)!;
   const members = useSession((st) => st.members);
   const isOwner = album.myRole === 'owner';
-  const { list, memberOf, loaded } = useAlbumCircles(album.id, isOwner);
+  const { list, memberOf, notes, loaded } = useAlbumCircles(album.id, isOwner);
   // 그룹 이름 정하기: 새로 만들기(id null) · 이름 바꾸기
   const [naming, setNaming] = useState<{ id: string | null; name: string } | null>(null);
   useEffect(() => { useSession.getState().loadMembers().catch(() => {}); }, [album.id]);
@@ -53,7 +54,9 @@ export function Circles() {
     const time = twins.some((x) => fmtShort(x.joinedAt) === day) ? ` ${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}` : '';
     return `${day}${time} 들어옴`;
   };
-  const who = (m: Member) => (joined(m) ? `${m.displayName} (${joined(m)})` : m.displayName);
+  // 관리자 메모가 있으면 메모로, 없으면 (이름이 같을 때) 들어온 날로
+  const hint = (m: Member) => notes[m.userId] || joined(m);
+  const who = (m: Member) => (hint(m) ? `${m.displayName} · ${hint(m)}` : m.displayName);
 
   const saveName = async () => {
     if (!naming) return;
@@ -69,8 +72,13 @@ export function Circles() {
     const v = await menu<string>([
       ...list.filter((c) => c.id !== cur).map((c) => ({ label: `‘${c.name}’에 넣기`, value: c.id, icon: 'users' as const })),
       ...(cur ? [{ label: '그룹에서 빼기 (모두에게 보여요)', value: '', icon: 'logout' as const }] : []),
+      { label: notes[m.userId] ? '메모 고치기' : '메모 붙이기 (관리자만 보여요)', value: 'note', icon: 'edit' as const },
     ], who(m));
     if (v === null) return;
+    if (v === 'note') {
+      try { await editNote(album.id, m, notes[m.userId] || ''); } catch (e) { toast((e as Error).message); }
+      return;
+    }
     if (v === '' && !(await confirm({ title: `${obj(m.displayName)} 그룹에서 뺄까요?`, message: '공통 가족이 되어 모든 멤버에게 보이고, 모든 멤버를 보게 돼요.', ok: '빼기' }))) return;
     await run(() => api.setMemberCircle(album.id, m.userId, v || null), v ? `${obj(m.displayName)} ‘${nameOf(v)}’에 넣었어요` : '그룹에서 뺐어요');
   };
@@ -100,7 +108,7 @@ export function Circles() {
     }
   };
   const person = (m: Member) => (
-    <Row key={m.userId} icon={<Avatar src={m.avatar} name={m.displayName} size={32} />} label={m.displayName} detail={joined(m) || undefined} onClick={() => movePerson(m)} data-circle-person={m.userId} />
+    <Row key={m.userId} icon={<Avatar src={m.avatar} name={m.displayName} size={32} />} label={m.displayName} detail={hint(m) || undefined} onClick={() => movePerson(m)} data-circle-person={m.userId} />
   );
 
   return (

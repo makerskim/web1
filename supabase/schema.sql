@@ -167,6 +167,14 @@ create table if not exists public.circle_members (
   foreign key (family_id, user_id) references public.members(family_id, user_id) on delete cascade
 );
 create index if not exists circle_members_circle_idx on public.circle_members (circle_id);
+-- 관리자 메모: 멤버마다 관리자에게만 보이는 짧은 메모 (예: 이름이 같은 할아버지 두 분 → '새아버지')
+create table if not exists public.member_notes (
+  family_id uuid not null,
+  user_id   uuid not null,
+  note      text not null check (char_length(note) between 1 and 20),
+  primary key (family_id, user_id),
+  foreign key (family_id, user_id) references public.members(family_id, user_id) on delete cascade
+);
 
 create table if not exists public.posts (
   id         uuid primary key default gen_random_uuid(),
@@ -458,8 +466,9 @@ begin
   update members set role = 'owner' where family_id = p_family and user_id = p_user;
   if not found then raise exception 'not_member'; end if;
   update members set role = 'admin' where family_id = p_family and user_id = auth.uid();
-  -- 관리자는 모두를 봐야 해서 따로 보기 그룹에서 빠져요
+  -- 관리자는 모두를 봐야 해서 따로 보기 그룹에서 빠져요 (자기에게 붙은 관리자 메모도 지워요)
   delete from circle_members where family_id = p_family and user_id = p_user;
+  delete from member_notes where family_id = p_family and user_id = p_user;
 end $$;
 
 -- 게시물 공개 범위 바꾸기 (모든 멤버 ↔ 관리자만): 올린 사람이나 관리자 · 부관리자
@@ -572,6 +581,22 @@ returns setof uuid language sql stable security definer set search_path = public
     and not exists (select 1 from circle_members c where c.family_id = m.family_id and c.user_id = m.user_id);
 $$;
 
+-- 관리자 메모 쓰기 · 지우기(빈칸) — 관리자만
+create or replace function public.set_member_note(p_family uuid, p_user uuid, p_note text)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  n text := btrim(coalesce(p_note, ''));
+begin
+  if not is_owner(p_family) then raise exception 'not_owner'; end if;
+  if not exists (select 1 from members where family_id = p_family and user_id = p_user) then raise exception 'not_member'; end if;
+  if n = '' then
+    delete from member_notes where family_id = p_family and user_id = p_user;
+    return;
+  end if;
+  insert into member_notes (family_id, user_id, note) values (p_family, p_user, left(n, 20))
+  on conflict (family_id, user_id) do update set note = excluded.note;
+end $$;
+
 -- 그룹 기념일 저장 (관리자만)
 create or replace function public.set_circle_days(p_circle uuid, p_days jsonb)
 returns void language plpgsql security definer set search_path = public as $$
@@ -662,6 +687,8 @@ begin
     -- 새 관리자는 모두를 봐야 해서 따로 보기 그룹에서 빠져요
     delete from circle_members c using members m
     where m.family_id = old.family_id and m.role = 'owner' and c.family_id = m.family_id and c.user_id = m.user_id;
+    delete from member_notes n using members m
+    where m.family_id = old.family_id and m.role = 'owner' and n.family_id = m.family_id and n.user_id = m.user_id;
   end if;
   return null;
 end $$;
@@ -794,10 +821,11 @@ alter table public.app_keys     enable row level security;
 alter table public.push_sent    enable row level security;
 alter table public.circles        enable row level security;
 alter table public.circle_members enable row level security;
+alter table public.member_notes   enable row level security;
 
-revoke all on public.circles, public.circle_members from anon, authenticated;
+revoke all on public.circles, public.circle_members, public.member_notes from anon, authenticated;
 -- 따로 보기: 그룹 이름 · 초대 코드 · 누가 어느 그룹인지는 관리자만 읽어요 (바꾸기는 위의 기능으로만)
-grant select on public.circles, public.circle_members to authenticated;
+grant select on public.circles, public.circle_members, public.member_notes to authenticated;
 revoke all on public.families, public.members, public.posts, public.likes, public.comments, public.drive_tokens,
   public.user_drives, public.push_subs, public.app_keys, public.push_sent
   from anon, authenticated;
@@ -821,7 +849,7 @@ revoke execute on function
   public.transfer_owner(uuid, uuid), public.set_post_visibility(uuid, text),
   public.can_see_member(uuid, uuid), public.create_circle(uuid, text), public.rename_circle(uuid, text), public.delete_circle(uuid),
   public.reset_circle_invite(uuid), public.set_member_circle(uuid, uuid, uuid), public.set_circle_days(uuid, jsonb), public.circle_days(uuid),
-  public.my_invite_code(uuid), public.common_members(uuid),
+  public.my_invite_code(uuid), public.common_members(uuid), public.set_member_note(uuid, uuid, text),
   public.remove_member(uuid, uuid), public.storage_usage(), public.forget_originals(uuid, text[]),
   public.family_files(uuid), public.check_post_photos(), public.clear_cover_on_post_delete(), public.keep_an_owner(),
   public.delete_account_check(), public.drive_links_to_release(), public.delete_account(),
@@ -835,7 +863,7 @@ grant execute on function
   public.transfer_owner(uuid, uuid), public.set_post_visibility(uuid, text),
   public.can_see_member(uuid, uuid), public.create_circle(uuid, text), public.rename_circle(uuid, text), public.delete_circle(uuid),
   public.reset_circle_invite(uuid), public.set_member_circle(uuid, uuid, uuid), public.set_circle_days(uuid, jsonb), public.circle_days(uuid),
-  public.my_invite_code(uuid), public.common_members(uuid),
+  public.my_invite_code(uuid), public.common_members(uuid), public.set_member_note(uuid, uuid, text),
   public.remove_member(uuid, uuid), public.storage_usage(), public.forget_originals(uuid, text[]),
   public.family_files(uuid), public.delete_account_check(), public.drive_links_to_release(), public.delete_account(),
   public.my_drive(), public.save_push(text, text, text, jsonb), public.drop_push(text), public.my_push(text),
@@ -897,6 +925,8 @@ drop policy if exists circles_select on public.circles;
 create policy circles_select on public.circles for select to authenticated using (public.is_owner(family_id));
 drop policy if exists circle_members_select on public.circle_members;
 create policy circle_members_select on public.circle_members for select to authenticated using (public.is_owner(family_id));
+drop policy if exists member_notes_select on public.member_notes;
+create policy member_notes_select on public.member_notes for select to authenticated using (public.is_owner(family_id));
 
 drop policy if exists comments_delete on public.comments;
 create policy comments_delete on public.comments for delete to authenticated

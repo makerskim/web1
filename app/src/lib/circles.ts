@@ -4,18 +4,20 @@ import { create } from 'zustand';
 import * as api from './api';
 import type { Circle } from './types';
 
-interface CirclesState { albumId: string | null; list: Circle[]; memberOf: Record<string, string>; loaded: boolean }
-export const useCircles = create<CirclesState>(() => ({ albumId: null, list: [], memberOf: {}, loaded: false }));
+// notes: 관리자 메모 (멤버마다, 관리자에게만 보여요)
+interface CirclesState { albumId: string | null; list: Circle[]; memberOf: Record<string, string>; notes: Record<string, string>; loaded: boolean }
+export const useCircles = create<CirclesState>(() => ({ albumId: null, list: [], memberOf: {}, notes: {}, loaded: false }));
 
-const EMPTY: CirclesState = { albumId: null, list: [], memberOf: {}, loaded: false };
+const EMPTY: CirclesState = { albumId: null, list: [], memberOf: {}, notes: {}, loaded: false };
 
 /** 다시 받기 (데이터베이스가 아직 예전이면 그룹 없음) */
 export async function loadCircles(albumId: string) {
+  const notes = await api.memberNotes(albumId);
   try {
     const r = await api.circles(albumId);
-    useCircles.setState({ albumId, list: r.list, memberOf: r.memberOf, loaded: true });
+    useCircles.setState({ albumId, list: r.list, memberOf: r.memberOf, notes, loaded: true });
   } catch {
-    useCircles.setState({ ...EMPTY, albumId, loaded: true });
+    useCircles.setState({ ...EMPTY, albumId, notes, loaded: true });
   }
 }
 

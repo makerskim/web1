@@ -165,6 +165,15 @@ export const setMemberCircle = async (albumId: string, uid: string, circleId: st
 /** 그룹 기념일 저장 (그룹 ID가 붙은 id는 원래대로) */
 export const setCircleDays = async (circleId: string, days: Anniversary[]) =>
   check(await sb.rpc('set_circle_days', { p_circle: circleId, p_days: daysRow(days.map((d) => ({ ...d, id: d.id.replace(/^[0-9a-f-]{36}:/, '') }))) }));
+/** 관리자 메모 (관리자만 읽혀요). 데이터베이스가 예전이면 빈 목록 */
+export async function memberNotes(albumId: string): Promise<Record<string, string>> {
+  const { data, error } = await sb.from('member_notes').select('user_id, note').eq('family_id', albumId);
+  if (error || !Array.isArray(data)) return {};
+  return Object.fromEntries((data as Row[]).map((r) => [r.user_id, r.note]));
+}
+/** 관리자 메모 쓰기 (빈칸이면 지워요) */
+export const setMemberNote = async (albumId: string, uid: string, note: string) =>
+  check(await sb.rpc('set_member_note', { p_family: albumId, p_user: uid, p_note: note }));
 /** 그룹에 없는 멤버(공통 가족) — 데이터베이스가 예전이면 null (그때는 모두 공통) */
 export async function commonMembers(albumId: string): Promise<Set<string> | null> {
   const { data, error } = await sb.rpc('common_members', { p_family: albumId });

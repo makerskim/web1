@@ -5,7 +5,7 @@ import { Icon } from './Icon';
 import type { Member } from '../lib/types';
 import s from './People.module.css';
 
-export function PersonRow({ m, me, action, tag }: { m: Member; me?: boolean; action?: ReactNode; tag?: string }) {
+export function PersonRow({ m, me, action, tag, note }: { m: Member; me?: boolean; action?: ReactNode; tag?: string; note?: string }) {
   return (
     <li className={s.row} data-person={m.userId}>
       <Avatar src={m.avatar} name={m.displayName} size={48} />
@@ -14,6 +14,7 @@ export function PersonRow({ m, me, action, tag }: { m: Member; me?: boolean; act
         {me && <em className={s.me}>나</em>}
         {m.role === 'owner' && <em className={s.owner} data-role="owner"><Icon name="crown" size={12} stroke={2.2} />관리자</em>}
         {m.role === 'admin' && <em className={s.admin} data-role="admin"><Icon name="shield" size={12} stroke={2.2} />부관리자</em>}
+        {note && <em className={s.note} data-note="" title="관리자에게만 보이는 메모"><Icon name="edit" size={11} stroke={2.2} />{note}</em>}
         {tag && <em className={s.me} data-circle-tag="">{tag}</em>}
       </span>
       {action}

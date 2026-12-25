@@ -16,3 +16,5 @@
 .stackFace:nth-child(1) { z-index: 3; }
 .stackFace:nth-child(2) { z-index: 2; }
 .stackFace:nth-child(3) { z-index: 1; }
+/* 관리자 메모 (관리자에게만 보여요): 노란 쪽지처럼 */
+.note { display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px; border-radius: var(--r-full); font-size: var(--t-caption); font-style: normal; font-weight: 600; background: #fff4d6; color: #8a6510; }
