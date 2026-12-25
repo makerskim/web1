@@ -26,8 +26,18 @@ export function MembersSheet({ open, onClose }: { open: boolean; onClose: () => 
   const members = useSession((st) => st.members);
   useEffect(() => { if (open) useSession.getState().loadMembers().catch(() => {}); }, [open]);
   const isOwner = album?.myRole === 'owner';
-  // 따로 보기 그룹 · 관리자 메모 (관리자에게만): 이름 옆에 보이고, ⋯ 에서 정해요
+  // 따로 보기 그룹 (관리자에게만) · 메모 (관리자 · 부관리자): 이름 옆에 보이고, ⋯ 에서 정해요
   const circles = useAlbumCircles(album?.id, isOwner && open);
+  // 부관리자도 메모는 봐요 (붙이고 고치는 건 관리자만)
+  const isDeputy = album?.myRole === 'admin';
+  const [deputyNotes, setDeputyNotes] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!open || !album || !isDeputy) return;
+    let live = true;
+    api.memberNotes(album.id).then((n) => live && setDeputyNotes(n));
+    return () => { live = false; };
+  }, [open, album?.id, isDeputy]); // eslint-disable-line react-hooks/exhaustive-deps
+  const notes = isOwner ? circles.notes : isDeputy ? deputyNotes : {};
   if (!album || !me) return null;
   const circleName = (uid: string) => circles.list.find((c) => c.id === circles.memberOf[uid])?.name;
   const canManageRow = (m: Member) => m.userId !== me.id && (isOwner || (album.myRole === 'admin' && m.role === 'member'));
@@ -37,7 +47,7 @@ export function MembersSheet({ open, onClose }: { open: boolean; onClose: () => 
     const v = await menu<string>([
       ...(isOwner ? [
         m.role === 'admin' ? { label: '부관리자에서 빼기', value: 'member', icon: 'shield' as const } : { label: '부관리자로 정하기', value: 'admin', icon: 'shield' as const },
-        { label: circles.notes[uid] ? `메모 고치기 (‘${circles.notes[uid]}’)` : '메모 붙이기 (관리자만 보여요)', value: 'note', icon: 'edit' as const },
+        { label: circles.notes[uid] ? `메모 고치기 (‘${circles.notes[uid]}’)` : '메모 붙이기 (관리자 · 부관리자만 보여요)', value: 'note', icon: 'edit' as const },
         { label: '관리자 넘기기', value: 'transfer', icon: 'crown' as const },
         ...(circles.list.length ? [{ label: circleName(uid) ? `따로 보기: ‘${circleName(uid)}’ (바꾸기)` : '따로 보기 그룹에 넣기', value: 'circle', icon: 'users' as const }] : []),
       ] : []),
@@ -82,7 +92,7 @@ export function MembersSheet({ open, onClose }: { open: boolean; onClose: () => 
     <Sheet open={open} onClose={onClose} title={`멤버 ${members.length}명`}>
       <PeopleList>
         {ordered.map((m) => (
-          <PersonRow key={m.userId} m={m} me={m.userId === me.id} tag={circleName(m.userId)} note={circles.notes[m.userId]} action={canManageRow(m)
+          <PersonRow key={m.userId} m={m} me={m.userId === me.id} tag={circleName(m.userId)} note={notes[m.userId]} action={canManageRow(m)
             ? <button className={s.more} onClick={() => manage(m.userId)} aria-label={`${m.displayName} 관리`} data-member={m.userId}><Icon name="more" size={20} /></button>
             : undefined} />
         ))}
@@ -93,11 +103,11 @@ export function MembersSheet({ open, onClose }: { open: boolean; onClose: () => 
 
 /** 관리자 메모 쓰기 (관리자에게만 보여요 · 비우면 지워요) */
 export async function editNote(albumId: string, m: Member, cur: string) {
-  const t = await askText({ title: `${m.displayName} 메모`, message: '관리자에게만 보여요. 이름이 같은 사람을 구별할 때 써요.\n비우고 저장하면 지워져요.', value: cur, placeholder: '예) 새아버지', maxLength: 20 });
+  const t = await askText({ title: `${m.displayName} 메모`, message: '관리자 · 부관리자에게만 보여요. 이름이 같은 사람을 구별할 때 써요.\n비우고 저장하면 지워져요.', value: cur, placeholder: '예) 새아버지', maxLength: 20 });
   if (t === null || t.trim() === cur) return;
   await api.setMemberNote(albumId, m.userId, t);
   await loadCircles(albumId);
-  toast(t.trim() ? '메모를 붙였어요 (관리자에게만 보여요)' : '메모를 지웠어요');
+  toast(t.trim() ? '메모를 붙였어요 (관리자 · 부관리자에게만 보여요)' : '메모를 지웠어요');
 }
 
 // ---------- '씩씩이 & 튼튼이' (가운데 &는 가볍게) ----------
