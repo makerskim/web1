@@ -18,6 +18,7 @@ const normAlbum = (a: Album): Album => ({
   kind: a.kind === 'group' || a.kind === 'family' ? a.kind : 'baby',
   since: a.since ?? null,
   days: api.toDays(a.days),
+  circleDays: Array.isArray(a.circleDays) ? a.circleDays : [],
 });
 // 앨범을 고칠 때마다 1씩 (고치는 사이에 받아 온 예전 목록으로 덮어쓰지 않게)
 let rev = 0;

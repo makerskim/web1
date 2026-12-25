@@ -143,6 +143,31 @@ update public.members m set role = 'admin'
 from keep k
 where m.family_id = k.family_id and m.role = 'owner' and m.user_id <> k.user_id;
 
+-- ---------- 따로 보기 (관리자가 정해요) ----------
+-- 가족 사이가 복잡할 때: 서로 다른 그룹에 넣은 사람끼리는 서로 안 보여요
+-- (멤버 목록 · 올린 사진 · 댓글 · 리액션 · 소식 · 알림). 그룹에 넣지 않은 사람(공통 가족)과 관리자는 모두 보고 모두에게 보여요.
+-- 그룹마다 초대 코드가 따로 있어서, 그 코드로 들어오면 처음부터 그 그룹이에요. 그룹 기념일(days)은 그 그룹과 공통 가족에게만 보여요.
+-- 그룹 이름 · 초대 코드 · 누가 어느 그룹인지는 관리자만 봐요 (members 표는 그대로라서 예전 앱도 그대로 돼요)
+create table if not exists public.circles (
+  id          uuid primary key default gen_random_uuid(),
+  family_id   uuid not null references public.families(id) on delete cascade,
+  name        text not null check (char_length(name) between 1 and 20),
+  invite_code text not null unique,
+  days        jsonb not null default '[]',
+  created_at  timestamptz not null default now()
+);
+create index if not exists circles_family_idx on public.circles (family_id);
+alter table public.circles drop constraint if exists circles_days_check;
+alter table public.circles add constraint circles_days_check check (public.valid_days(days));
+create table if not exists public.circle_members (
+  family_id uuid not null,
+  user_id   uuid not null,
+  circle_id uuid not null references public.circles(id) on delete cascade,
+  primary key (family_id, user_id),
+  foreign key (family_id, user_id) references public.members(family_id, user_id) on delete cascade
+);
+create index if not exists circle_members_circle_idx on public.circle_members (circle_id);
+
 create table if not exists public.posts (
   id         uuid primary key default gen_random_uuid(),
   family_id  uuid not null references public.families(id) on delete cascade,
@@ -219,11 +244,23 @@ returns boolean language sql stable security definer set search_path = public as
   select exists (select 1 from members where family_id = fid and user_id = auth.uid() and role in ('owner', 'admin'));
 $$;
 
--- 이 게시물을 볼 수 있는지: 앨범 멤버이고, '관리자만' 게시물이면 관리자 · 부관리자나 올린 사람만
+-- 따로 보기: 그 사람이 나에게 보이는지 (나 · 그룹이 없는 사람 · 같은 그룹이면 보여요. 서로 다른 그룹끼리만 안 보여요)
+-- 앨범을 나간 사람의 예전 글은 그룹이 없어서 보여요
+create or replace function public.can_see_member(fid uuid, other uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select other is null or other = auth.uid() or not exists (
+    select 1 from circle_members a
+    join circle_members b on b.family_id = a.family_id and b.circle_id <> a.circle_id
+    where a.family_id = fid and a.user_id = auth.uid() and b.user_id = other);
+$$;
+
+-- 이 게시물을 볼 수 있는지: 앨범 멤버이고, '관리자만' 게시물이면 관리자 · 부관리자나 올린 사람만,
+-- 그리고 따로 보기로 올린 사람이 나에게 안 보이면 그 게시물도 안 보여요
 create or replace function public.can_see_post(p_post uuid)
 returns boolean language sql stable security definer set search_path = public as $$
   select exists (select 1 from posts p where p.id = p_post and public.is_member(p.family_id)
-    and (p.visibility = 'all' or p.author_id = auth.uid() or public.is_admin(p.family_id)));
+    and (p.visibility = 'all' or p.author_id = auth.uid() or public.is_admin(p.family_id))
+    and public.can_see_member(p.family_id, p.author_id));
 $$;
 
 create or replace function public.is_member_path(path text)
@@ -249,13 +286,22 @@ create or replace function public.gen_invite_code()
 returns text language plpgsql volatile as $$
 declare
   alphabet constant text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  b bytea := uuid_send(gen_random_uuid());
+  b bytea;
   idx int[] := array[0, 1, 2, 3, 4, 5, 10, 11];
-  code text := '';
+  code text;
   i int;
 begin
-  foreach i in array idx loop
-    code := code || substr(alphabet, 1 + (get_byte(b, i) % 32), 1);
+  -- 앨범 코드와 따로 보기 그룹 코드가 서로 겹치지 않게 (겹치면 다시 만들어요)
+  for tries in 1..20 loop
+    b := uuid_send(gen_random_uuid());
+    code := '';
+    foreach i in array idx loop
+      code := code || substr(alphabet, 1 + (get_byte(b, i) % 32), 1);
+    end loop;
+    if not exists (select 1 from public.families f where f.invite_code = code) then
+      if to_regclass('public.circles') is null then return code; end if;
+      if not exists (select 1 from public.circles c where c.invite_code = code) then return code; end if;
+    end if;
   end loop;
   return code;
 end $$;
@@ -346,26 +392,39 @@ end $$;
 drop function if exists public.invite_info(text);
 create function public.invite_info(p_code text)
 returns table (name text, baby_name text, kind text) language sql stable security definer set search_path = public as $$
-  select name, baby_name, kind from families
-  where invite_code = upper(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]', '', 'g'));
+  -- 앨범 초대 코드, 또는 따로 보기 그룹의 초대 코드
+  with c as (select upper(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]', '', 'g')) as code)
+  select f.name, f.baby_name, f.kind from families f, c
+  where f.invite_code = c.code or f.id = (select ci.family_id from circles ci where ci.invite_code = c.code);
 $$;
 
 create or replace function public.join_family(p_code text, p_display_name text, p_avatar text)
 returns public.families language plpgsql security definer set search_path = public as $$
 declare
   f public.families;
+  code text := upper(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]', '', 'g'));
+  cid uuid;
+  added int;
 begin
   if auth.uid() is null or is_guest() then
     raise exception 'not_signed_in';
   end if;
-  select * into f from families
-  where invite_code = upper(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]', '', 'g'));
+  select * into f from families where invite_code = code;
+  -- 따로 보기 그룹의 초대 코드면 그 앨범, 그리고 처음부터 그 그룹으로 (잠깐이라도 다른 그룹이 보이지 않게)
   if not found then
+    select ci.id into cid from circles ci where ci.invite_code = code;
+    if cid is not null then select * into f from families where id = (select family_id from circles where id = cid); end if;
+  end if;
+  if f.id is null then
     raise exception 'invalid_code';
   end if;
   insert into members (family_id, user_id, display_name, avatar, role)
   values (f.id, auth.uid(), p_display_name, coalesce(p_avatar, ''), 'member')
   on conflict (family_id, user_id) do nothing;
+  get diagnostics added = row_count;
+  if added > 0 and cid is not null then
+    insert into circle_members (family_id, user_id, circle_id) values (f.id, auth.uid(), cid) on conflict do nothing;
+  end if;
   return f;
 end $$;
 
@@ -399,6 +458,8 @@ begin
   update members set role = 'owner' where family_id = p_family and user_id = p_user;
   if not found then raise exception 'not_member'; end if;
   update members set role = 'admin' where family_id = p_family and user_id = auth.uid();
+  -- 관리자는 모두를 봐야 해서 따로 보기 그룹에서 빠져요
+  delete from circle_members where family_id = p_family and user_id = p_user;
 end $$;
 
 -- 게시물 공개 범위 바꾸기 (모든 멤버 ↔ 관리자만): 올린 사람이나 관리자 · 부관리자
@@ -420,6 +481,7 @@ create or replace function public.remove_member(p_family uuid, p_user uuid)
 returns text language plpgsql security definer set search_path = public as $$
 declare
   new_code text;
+  cid uuid;
 begin
   if not is_admin(p_family) then raise exception 'not_owner'; end if;
   if p_user = auth.uid() then raise exception 'use_leave'; end if;
@@ -427,10 +489,114 @@ begin
      and exists (select 1 from members where family_id = p_family and user_id = p_user and role <> 'member') then
     raise exception 'not_owner';
   end if;
+  select circle_id into cid from circle_members where family_id = p_family and user_id = p_user;
   delete from members where family_id = p_family and user_id = p_user;
   update families set invite_code = gen_invite_code() where id = p_family returning invite_code into new_code;
+  -- 따로 보기 그룹 초대 코드로 들어왔던 사람이면 그 코드도 바꿔요
+  if cid is not null then update circles set invite_code = gen_invite_code() where id = cid; end if;
   return new_code;
 end $$;
+
+-- ---------- 따로 보기 그룹 다루기 (관리자만) ----------
+create or replace function public.create_circle(p_family uuid, p_name text)
+returns public.circles language plpgsql security definer set search_path = public as $$
+declare
+  c public.circles;
+  tries int := 0;
+begin
+  if not is_owner(p_family) then raise exception 'not_owner'; end if;
+  if (select count(*) from circles where family_id = p_family) >= 10 then raise exception 'too_many_circles'; end if;
+  loop
+    begin
+      insert into circles (family_id, name, invite_code) values (p_family, btrim(p_name), gen_invite_code()) returning * into c;
+      exit;
+    exception when unique_violation then
+      tries := tries + 1;
+      if tries > 5 then raise; end if;
+    end;
+  end loop;
+  return c;
+end $$;
+
+create or replace function public.rename_circle(p_circle uuid, p_name text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  update circles set name = btrim(p_name) where id = p_circle and is_owner(family_id);
+  if not found then raise exception 'not_owner'; end if;
+end $$;
+
+-- 그룹을 지우면 그 그룹 사람은 공통 가족이 돼요 (모두에게 보여요)
+create or replace function public.delete_circle(p_circle uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  delete from circles where id = p_circle and is_owner(family_id);
+  if not found then raise exception 'not_owner'; end if;
+end $$;
+
+create or replace function public.reset_circle_invite(p_circle uuid)
+returns text language plpgsql security definer set search_path = public as $$
+declare
+  new_code text;
+begin
+  update circles set invite_code = gen_invite_code() where id = p_circle and is_owner(family_id) returning invite_code into new_code;
+  if new_code is null then raise exception 'not_owner'; end if;
+  return new_code;
+end $$;
+
+-- 멤버를 그룹에 넣거나(p_circle) 빼기(null). 관리자는 모두를 봐야 해서 넣을 수 없어요
+create or replace function public.set_member_circle(p_family uuid, p_user uuid, p_circle uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not is_owner(p_family) then raise exception 'not_owner'; end if;
+  if not exists (select 1 from members where family_id = p_family and user_id = p_user) then raise exception 'not_member'; end if;
+  if exists (select 1 from members where family_id = p_family and user_id = p_user and role = 'owner') then raise exception 'owner_no_circle'; end if;
+  if p_circle is null then
+    delete from circle_members where family_id = p_family and user_id = p_user;
+    return;
+  end if;
+  if not exists (select 1 from circles where id = p_circle and family_id = p_family) then raise exception 'not_found'; end if;
+  insert into circle_members (family_id, user_id, circle_id) values (p_family, p_user, p_circle)
+  on conflict (family_id, user_id) do update set circle_id = excluded.circle_id;
+  -- 앨범 사진(커버)이 이 사람이 올린 사진이면 비워요 (앨범 사진은 모두에게 보여서)
+  update families f set cover = '' where f.id = p_family and f.cover <> '' and exists (
+    select 1 from posts p, jsonb_array_elements(p.photos) ph
+    where p.family_id = p_family and p.author_id = p_user and f.cover in (ph->>'thumb', ph->>'path'));
+end $$;
+
+-- 그룹에 없는 멤버(공통 가족): 이 사람들이 올린 사진만 앨범 사진(커버)으로 고를 수 있어요 (모두에게 보여서)
+-- 나에게 보이는 사람만 돌려줘요
+create or replace function public.common_members(p_family uuid)
+returns setof uuid language sql stable security definer set search_path = public as $$
+  select m.user_id from members m
+  where m.family_id = p_family and public.is_member(p_family)
+    and not exists (select 1 from circle_members c where c.family_id = m.family_id and c.user_id = m.user_id);
+$$;
+
+-- 그룹 기념일 저장 (관리자만)
+create or replace function public.set_circle_days(p_circle uuid, p_days jsonb)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  update circles set days = coalesce(p_days, '[]') where id = p_circle and is_owner(family_id);
+  if not found then raise exception 'not_owner'; end if;
+end $$;
+
+-- 나에게 보이는 그룹 기념일: 그룹이 없으면(공통 가족 · 관리자) 모든 그룹 것, 그룹이 있으면 내 그룹 것만
+-- (그룹 이름 · 초대 코드는 돌려주지 않아요)
+create or replace function public.circle_days(p_family uuid)
+returns table (circle_id uuid, days jsonb) language sql stable security definer set search_path = public as $$
+  select c.id, c.days from circles c
+  where c.family_id = p_family and public.is_member(p_family) and jsonb_array_length(c.days) > 0
+    and coalesce(c.id = (select m.circle_id from circle_members m where m.family_id = p_family and m.user_id = auth.uid()), true);
+$$;
+
+-- 내가 초대할 때 쓰는 코드: 따로 보기 그룹에 있으면 그 그룹 코드(초대받은 사람도 같은 그룹으로), 아니면 앨범 코드
+create or replace function public.my_invite_code(p_family uuid)
+returns text language sql stable security definer set search_path = public as $$
+  select coalesce(
+    (select c.invite_code from circle_members m join circles c on c.id = m.circle_id
+     where m.family_id = p_family and m.user_id = auth.uid()),
+    (select f.invite_code from families f where f.id = p_family and public.is_member(p_family)));
+$$;
 
 -- 저장공간 사용량 (Supabase 저장소, 프로젝트 전체 — 앨범 가족만)
 create or replace function public.storage_usage()
@@ -493,6 +659,9 @@ begin
     update members set role = 'owner'
     where (family_id, user_id) = (select family_id, user_id from members
                                   where family_id = old.family_id order by (role = 'admin') desc, joined_at limit 1);
+    -- 새 관리자는 모두를 봐야 해서 따로 보기 그룹에서 빠져요
+    delete from circle_members c using members m
+    where m.family_id = old.family_id and m.role = 'owner' and c.family_id = m.family_id and c.user_id = m.user_id;
   end if;
   return null;
 end $$;
@@ -623,7 +792,12 @@ alter table public.user_drives  enable row level security;
 alter table public.push_subs    enable row level security;
 alter table public.app_keys     enable row level security;
 alter table public.push_sent    enable row level security;
+alter table public.circles        enable row level security;
+alter table public.circle_members enable row level security;
 
+revoke all on public.circles, public.circle_members from anon, authenticated;
+-- 따로 보기: 그룹 이름 · 초대 코드 · 누가 어느 그룹인지는 관리자만 읽어요 (바꾸기는 위의 기능으로만)
+grant select on public.circles, public.circle_members to authenticated;
 revoke all on public.families, public.members, public.posts, public.likes, public.comments, public.drive_tokens,
   public.user_drives, public.push_subs, public.app_keys, public.push_sent
   from anon, authenticated;
@@ -645,6 +819,9 @@ revoke execute on function
   public.gen_invite_code(), public.create_family(text, text, date, text, text), public.invite_info(text),
   public.join_family(text, text, text), public.reset_invite_code(uuid), public.set_member_role(uuid, uuid, text),
   public.transfer_owner(uuid, uuid), public.set_post_visibility(uuid, text),
+  public.can_see_member(uuid, uuid), public.create_circle(uuid, text), public.rename_circle(uuid, text), public.delete_circle(uuid),
+  public.reset_circle_invite(uuid), public.set_member_circle(uuid, uuid, uuid), public.set_circle_days(uuid, jsonb), public.circle_days(uuid),
+  public.my_invite_code(uuid), public.common_members(uuid),
   public.remove_member(uuid, uuid), public.storage_usage(), public.forget_originals(uuid, text[]),
   public.family_files(uuid), public.check_post_photos(), public.clear_cover_on_post_delete(), public.keep_an_owner(),
   public.delete_account_check(), public.drive_links_to_release(), public.delete_account(),
@@ -656,6 +833,9 @@ grant execute on function
   public.create_family(text, text, date, text, text), public.invite_info(text),
   public.join_family(text, text, text), public.reset_invite_code(uuid), public.set_member_role(uuid, uuid, text),
   public.transfer_owner(uuid, uuid), public.set_post_visibility(uuid, text),
+  public.can_see_member(uuid, uuid), public.create_circle(uuid, text), public.rename_circle(uuid, text), public.delete_circle(uuid),
+  public.reset_circle_invite(uuid), public.set_member_circle(uuid, uuid, uuid), public.set_circle_days(uuid, jsonb), public.circle_days(uuid),
+  public.my_invite_code(uuid), public.common_members(uuid),
   public.remove_member(uuid, uuid), public.storage_usage(), public.forget_originals(uuid, text[]),
   public.family_files(uuid), public.delete_account_check(), public.drive_links_to_release(), public.delete_account(),
   public.my_drive(), public.save_push(text, text, text, jsonb), public.drop_push(text), public.my_push(text),
@@ -671,7 +851,8 @@ drop policy if exists families_delete on public.families;
 create policy families_delete on public.families for delete to authenticated using (public.is_owner(id));
 
 drop policy if exists members_select on public.members;
-create policy members_select on public.members for select to authenticated using (public.is_member(family_id));
+create policy members_select on public.members for select to authenticated
+  using (public.is_member(family_id) and public.can_see_member(family_id, user_id));
 drop policy if exists members_update on public.members;
 create policy members_update on public.members for update to authenticated
   using (user_id = auth.uid()) with check (user_id = auth.uid());
@@ -681,7 +862,8 @@ create policy members_delete on public.members for delete to authenticated
 
 drop policy if exists posts_select on public.posts;
 create policy posts_select on public.posts for select to authenticated
-  using (public.is_member(family_id) and (visibility = 'all' or author_id = auth.uid() or public.is_admin(family_id)));
+  using (public.is_member(family_id) and (visibility = 'all' or author_id = auth.uid() or public.is_admin(family_id))
+         and public.can_see_member(family_id, author_id));
 drop policy if exists posts_insert on public.posts;
 create policy posts_insert on public.posts for insert to authenticated
   with check (author_id = auth.uid() and public.is_member(family_id));
@@ -693,7 +875,8 @@ create policy posts_delete on public.posts for delete to authenticated
   using (author_id = auth.uid() or public.is_admin(family_id));
 
 drop policy if exists likes_select on public.likes;
-create policy likes_select on public.likes for select to authenticated using (public.is_member(family_id) and public.can_see_post(post_id));
+create policy likes_select on public.likes for select to authenticated
+  using (public.is_member(family_id) and public.can_see_post(post_id) and public.can_see_member(family_id, user_id));
 drop policy if exists likes_insert on public.likes;
 create policy likes_insert on public.likes for insert to authenticated
   with check (user_id = auth.uid() and public.is_member(family_id) and public.can_see_post(post_id));
@@ -705,10 +888,16 @@ drop policy if exists likes_delete on public.likes;
 create policy likes_delete on public.likes for delete to authenticated using (user_id = auth.uid());
 
 drop policy if exists comments_select on public.comments;
-create policy comments_select on public.comments for select to authenticated using (public.is_member(family_id) and public.can_see_post(post_id));
+create policy comments_select on public.comments for select to authenticated
+  using (public.is_member(family_id) and public.can_see_post(post_id) and public.can_see_member(family_id, author_id));
 drop policy if exists comments_insert on public.comments;
 create policy comments_insert on public.comments for insert to authenticated
   with check (author_id = auth.uid() and public.is_member(family_id) and public.can_see_post(post_id));
+drop policy if exists circles_select on public.circles;
+create policy circles_select on public.circles for select to authenticated using (public.is_owner(family_id));
+drop policy if exists circle_members_select on public.circle_members;
+create policy circle_members_select on public.circle_members for select to authenticated using (public.is_owner(family_id));
+
 drop policy if exists comments_delete on public.comments;
 create policy comments_delete on public.comments for delete to authenticated
   using (author_id = auth.uid() or public.is_admin(family_id));

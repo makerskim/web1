@@ -5,7 +5,7 @@ import { friendly } from './errors';
 import { removeFiles, uploadFile, isDrive } from './storage';
 import { fnCall } from './fn';
 import { ymd } from './dates';
-import { REACTIONS, type ActivityEvent, type Album, type AlbumKind, type Anniversary, type Comment, type DayRepeat, type LunarDate, type Me, type Member, type PhotoBg, type PhotoMeta, type Post, type Reaction, type Role, type StorageKind, type Visibility } from './types';
+import { REACTIONS, type ActivityEvent, type Album, type AlbumKind, type Anniversary, type Comment, type DayRepeat, type LunarDate, type Me, type Member, type PhotoBg, type PhotoMeta, type Post, type Reaction, type Role, type StorageKind, type Circle, type Visibility } from './types';
 import { ageBirthday, childName, kidsFrom, kidsLabel, type Child } from './kids';
 
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -45,6 +45,7 @@ const album = (r: Row, m?: Row): Album => {
   babyName: kidsLabel(children) || r.baby_name || '', babyBirthday: children.length ? ageBirthday(children) : r.baby_birthday ?? null, inviteCode: r.invite_code,
   storage: (r.storage || 'supabase') as StorageKind, cover: r.cover || '',
   kind: toKind(r.kind), since: typeof r.since === 'string' && /^\d{4}-\d{2}-\d{2}/.test(r.since) ? r.since.slice(0, 10) : null, days: toDays(r.days),
+  circleDays: [],
   createdAt: r.created_at, myRole: toRole(m?.role), myName: m?.display_name || '', myAvatar: m?.avatar || '',
   };
 };
@@ -128,7 +129,51 @@ export async function deleteAccount(uid: string, mine: Album[]) {
 // ---------- 앨범 ----------
 export async function albums(uid: string): Promise<Album[]> {
   const rows = check(await sb.from('members').select('role, display_name, avatar, joined_at, families(*)').eq('user_id', uid).order('joined_at'));
-  return (rows as Row[]).filter((r) => r.families).map((r) => album(r.families, r));
+  const list = (rows as Row[]).filter((r) => r.families).map((r) => album(r.families, r));
+  // 따로 보기 그룹 기념일 (나에게 보이는 것만). 데이터베이스가 아직 예전이면 없어요
+  await Promise.all(list.map(async (a) => { a.circleDays = await circleDays(a.id); }));
+  return list;
+}
+
+/** 나에게 보이는 따로 보기 그룹 기념일 (그룹 ID 붙여서) */
+export async function circleDays(albumId: string): Promise<Anniversary[]> {
+  const { data, error } = await sb.rpc('circle_days', { p_family: albumId });
+  if (error || !Array.isArray(data)) return [];
+  return (data as Row[]).flatMap((r) => toDays(r.days).map((d) => ({ ...d, id: `${r.circle_id}:${d.id}`, circle: r.circle_id as string })));
+}
+
+// ---------- 따로 보기 (관리자) ----------
+/** 그룹들과 누가 어느 그룹인지 (관리자만 읽혀요) */
+export async function circles(albumId: string): Promise<{ list: Circle[]; memberOf: Record<string, string> }> {
+  const [c, m] = await Promise.all([
+    sb.from('circles').select('id, name, invite_code, days, created_at').eq('family_id', albumId).order('created_at'),
+    sb.from('circle_members').select('user_id, circle_id').eq('family_id', albumId),
+  ]);
+  const list = (check(c) as Row[]).map((r) => ({ id: r.id, name: r.name, inviteCode: r.invite_code,
+    days: toDays(r.days).map((d) => ({ ...d, id: `${r.id}:${d.id}`, circle: r.id as string })) }));
+  const memberOf: Record<string, string> = {};
+  (check(m) as Row[]).forEach((r) => { memberOf[r.user_id] = r.circle_id; });
+  return { list, memberOf };
+}
+export const createCircle = async (albumId: string, name: string) => check(await sb.rpc('create_circle', { p_family: albumId, p_name: name })) as Row;
+export const renameCircle = async (id: string, name: string) => check(await sb.rpc('rename_circle', { p_circle: id, p_name: name }));
+export const deleteCircle = async (id: string) => check(await sb.rpc('delete_circle', { p_circle: id }));
+export const resetCircleInvite = async (id: string) => check(await sb.rpc('reset_circle_invite', { p_circle: id })) as string;
+/** 멤버를 그룹에 넣기 · 빼기(null) */
+export const setMemberCircle = async (albumId: string, uid: string, circleId: string | null) =>
+  check(await sb.rpc('set_member_circle', { p_family: albumId, p_user: uid, p_circle: circleId }));
+/** 그룹 기념일 저장 (그룹 ID가 붙은 id는 원래대로) */
+export const setCircleDays = async (circleId: string, days: Anniversary[]) =>
+  check(await sb.rpc('set_circle_days', { p_circle: circleId, p_days: daysRow(days.map((d) => ({ ...d, id: d.id.replace(/^[0-9a-f-]{36}:/, '') }))) }));
+/** 그룹에 없는 멤버(공통 가족) — 데이터베이스가 예전이면 null (그때는 모두 공통) */
+export async function commonMembers(albumId: string): Promise<Set<string> | null> {
+  const { data, error } = await sb.rpc('common_members', { p_family: albumId });
+  return error || !Array.isArray(data) ? null : new Set(data as string[]);
+}
+/** 내가 초대할 때 쓰는 코드 (따로 보기 그룹에 있으면 그 그룹 코드) */
+export async function myInviteCode(albumId: string, fallback: string) {
+  const { data, error } = await sb.rpc('my_invite_code', { p_family: albumId });
+  return !error && typeof data === 'string' && data ? data : fallback;
 }
 
 export async function createAlbum(p: { name: string; children: Child[]; bio?: string; displayName: string; avatar: string; kind?: AlbumKind; since?: string | null }) {
@@ -162,6 +207,13 @@ export async function joinAlbum(code: string, displayName: string, avatar: strin
   return f.id as string;
 }
 
+// 기념일을 저장할 모양으로
+const daysRow = (days: Anniversary[]) => days.map((d) => ({
+  id: d.id, name: d.name.trim(), date: d.date, yearly: d.repeat === 'yearly', birthday: d.birthday, repeat: d.repeat,
+  ...(d.repeat === 'days' ? { every: d.every || 100 } : {}),
+  ...(d.lunar ? { lunar: { y: d.lunar.y, m: d.lunar.m, d: d.lunar.d, leap: d.lunar.leap } } : {}),
+}));
+
 export async function updateAlbum(id: string, patch: { name?: string; children?: Child[]; bio?: string; storage?: StorageKind; cover?: string; kind?: AlbumKind; since?: string | null; days?: Anniversary[] }) {
   const row: Row = {};
   if (patch.name !== undefined) row.name = patch.name;
@@ -171,13 +223,7 @@ export async function updateAlbum(id: string, patch: { name?: string; children?:
   if (patch.cover !== undefined) row.cover = patch.cover;
   if (patch.kind !== undefined) row.kind = patch.kind;
   if (patch.since !== undefined) row.since = patch.since;
-  if (patch.days !== undefined) {
-    row.days = patch.days.map((d) => ({
-      id: d.id, name: d.name.trim(), date: d.date, yearly: d.repeat === 'yearly', birthday: d.birthday, repeat: d.repeat,
-      ...(d.repeat === 'days' ? { every: d.every || 100 } : {}),
-      ...(d.lunar ? { lunar: { y: d.lunar.y, m: d.lunar.m, d: d.lunar.d, leap: d.lunar.leap } } : {}),
-    }));
-  }
+  if (patch.days !== undefined) row.days = daysRow(patch.days);
   const rows = check(await sb.from('families').update(row).eq('id', id).select('id')) as Row[];
   if (!rows.length) throw new Error('앨범 관리자만 바꿀 수 있어요.');
 }
