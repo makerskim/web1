@@ -401,8 +401,14 @@ drop function if exists public.invite_info(text);
 create function public.invite_info(p_code text)
 returns table (name text, baby_name text, kind text) language sql stable security definer set search_path = public as $$
   -- 앨범 초대 코드, 또는 따로 보기 그룹의 초대 코드
+  -- 아이 이름: 쌍둥이 · 형제면 모두 ('도경 & 도윤'), 이름이 없으면 태명
   with c as (select upper(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]', '', 'g')) as code)
-  select f.name, f.baby_name, f.kind from families f, c
+  select f.name,
+         coalesce(nullif((select string_agg(coalesce(nullif(btrim(x->>'name'), ''), btrim(x->>'nickname')), ' & ' order by i)
+                          from jsonb_array_elements(case when jsonb_typeof(f.children) = 'array' then f.children else '[]'::jsonb end) with ordinality as k(x, i)
+                          where coalesce(nullif(btrim(x->>'name'), ''), btrim(x->>'nickname')) <> ''), ''), f.baby_name),
+         f.kind
+  from families f, c
   where f.invite_code = c.code or f.id = (select ci.family_id from circles ci where ci.invite_code = c.code);
 $$;
 
