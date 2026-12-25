@@ -43,6 +43,7 @@ export function Circles() {
   };
   const others = members.filter((m) => m.userId !== me.id && m.role !== 'owner');
   const common = others.filter((m) => !memberOf[m.userId]);
+  const mine = members.find((m) => m.userId === me.id);
   const nameOf = (id: string) => list.find((c) => c.id === id)?.name || '';
   // 이름이 같은 사람(예: 할아버지 두 분)은 들어온 날로 구별해요
   // (같은 날 들어왔으면 시각까지)
@@ -86,7 +87,7 @@ export function Circles() {
       try { await editNote(album.id, m, notes[m.userId] || ''); } catch (e) { toast((e as Error).message); }
       return;
     }
-    if (v === '' && !(await confirm({ title: `${obj(m.displayName)} 그룹에서 뺄까요?`, message: '공통 가족이 되어 모든 멤버에게 보이고, 모든 멤버를 보게 돼요.', ok: '빼기' }))) return;
+    if (v === '' && !(await confirm({ title: `${obj(m.displayName)} 그룹에서 뺄까요?`, message: '공통이 되어 모든 멤버에게 보이고, 모든 멤버를 보게 돼요.', ok: '빼기' }))) return;
     await run(() => api.setMemberCircle(album.id, m.userId, v || null), v ? `${obj(m.displayName)} ‘${nameOf(v)}’에 넣었어요` : '그룹에서 뺐어요');
   };
   // 그룹에 사람 넣기 (아직 그 그룹이 아닌 사람 중에서)
@@ -110,7 +111,7 @@ export function Circles() {
     if (v === 'code' && await confirm({ title: '초대 코드를 새로 만들까요?', message: '지금 코드로는 더 이상 이 그룹에 들어올 수 없어요. 이미 들어온 멤버는 그대로예요.', ok: '새로 만들기' })) {
       await run(() => api.resetCircleInvite(id), '초대 코드를 새로 만들었어요');
     }
-    if (v === 'delete' && await confirm({ title: `‘${c.name}’ 그룹을 지울까요?`, message: '이 그룹 사람은 공통 가족이 되어, 다른 그룹 사람과 서로 보이게 돼요.\n그룹 기념일도 함께 지워져요.', ok: '지우기', danger: true })) {
+    if (v === 'delete' && await confirm({ title: `‘${c.name}’ 그룹을 지울까요?`, message: '이 그룹 사람은 공통이 되어, 다른 그룹 사람과 서로 보이게 돼요.\n그룹 기념일도 함께 지워져요.', ok: '지우기', danger: true })) {
       await run(() => api.deleteCircle(id), '그룹을 지웠어요');
     }
   };
@@ -123,9 +124,13 @@ export function Circles() {
       <TopBar back title="따로 보기" />
       <div className={s.page}>
         <p className={s.kindNote}>
-          사이가 복잡한 가족이 함께 있으면 그룹으로 나눠 보세요. <b>서로 다른 그룹 사람끼리는</b> 멤버 목록 · 올린 사진 · 댓글 · 리액션 · 소식 · 알림이 서로 안 보여요.
-          그룹에 넣지 않은 사람(공통 가족)과 관리자는 모두 보고, 모두에게 보여요.
+          <b>같은 그룹끼리만</b> 서로 보여요. <b>공통</b>은 모두를 보고, 모두에게 보여요.
         </p>
+        {/* 공통이 맨 위, 그다음 그룹1 · 그룹2 … */}
+        <Group title="공통 (모두 보임)" footer="관리자는 늘 공통이에요.">
+          <Row icon={<Avatar src={mine?.avatar || ''} name={mine?.displayName || album.myName} size={32} />} label={mine?.displayName || album.myName} detail="나 · 관리자" chevron={false} data-circle-me="" />
+          {common.map(person)}
+        </Group>
         {loaded && list.map((c) => {
           const inIt = others.filter((m) => memberOf[m.userId] === c.id);
           return (
@@ -137,14 +142,9 @@ export function Circles() {
             </Group>
           );
         })}
-        <Group footer={list.length >= 10 ? '그룹은 10개까지 만들 수 있어요.' : '서로 안 보여야 하는 사람들을 그룹1, 그룹2 …로 따로 묶어요. 그룹 이름은 관리자에게만 보여요.'}>
+        <Group footer={list.length >= 10 ? '그룹은 10개까지 만들 수 있어요.' : undefined}>
           {list.length < 10 && <Row icon={<Icon name="plus" size={20} />} label="새 그룹 만들기" onClick={newCircle} data-circle-new="" />}
         </Group>
-        {list.length > 0 && (
-          <Group title="공통 가족 (모두 보임)" footer="관리자는 그룹에 넣을 수 없어요. 앨범을 관리하려면 모두를 봐야 해서요.">
-            {common.length ? common.map(person) : <Row label="모든 멤버가 그룹에 있어요" />}
-          </Group>
-        )}
       </div>
       <Sheet open={!!naming} onClose={() => setNaming(null)} title={naming?.id ? '그룹 이름 바꾸기' : '새 그룹 만들기'}>
         {naming && (

@@ -149,7 +149,8 @@ export async function circles(albumId: string): Promise<{ list: Circle[]; member
     sb.from('circles').select('id, name, invite_code, days, created_at').eq('family_id', albumId).order('created_at'),
     sb.from('circle_members').select('user_id, circle_id').eq('family_id', albumId),
   ]);
-  const list = (check(c) as Row[]).map((r) => ({ id: r.id, name: r.name, inviteCode: r.invite_code,
+  // 그룹1 · 그룹2 · … · 그룹10 순서로 (숫자 크기대로)
+  const list = (check(c) as Row[]).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ko', { numeric: true })).map((r) => ({ id: r.id, name: r.name, inviteCode: r.invite_code,
     days: toDays(r.days).map((d) => ({ ...d, id: `${r.id}:${d.id}`, circle: r.id as string })) }));
   const memberOf: Record<string, string> = {};
   (check(m) as Row[]).forEach((r) => { memberOf[r.user_id] = r.circle_id; });
