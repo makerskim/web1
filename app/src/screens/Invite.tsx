@@ -75,14 +75,14 @@ export function InviteSheet({ open, onClose, welcome = false }: { open: boolean;
         {/* 따로 보기 그룹이 있으면 (관리자): 어느 그룹으로 초대할지 */}
         {isOwner && circles.list.length > 0 && (
           <div className={s.targets} role="radiogroup" aria-label="초대할 그룹" data-f="invite-target">
-            {[{ id: '', name: '공통 가족' }, ...circles.list].map((c) => (
+            {[{ id: '', name: '공통' }, ...circles.list].map((c) => (
               <button key={c.id} type="button" role="radio" aria-checked={target === c.id} className={target === c.id ? s.targetOn : ''} onClick={() => setTarget(c.id)} data-target={c.id}>{c.name}</button>
             ))}
           </div>
         )}
         {isOwner && circles.list.length > 0 && (chosen
           ? <p className={s.targetNote} data-f="invite-note">이 코드로 들어오면 처음부터 <span className={s.nowrap}>‘{chosen.name}’{ieyo(chosen.name)}.</span> 다른 그룹 사람과는 서로 안 보여요.</p>
-          : <p className={s.targetNote} data-f="invite-note">이 코드로 들어오면 공통 가족이에요. 모든 그룹 사람과 서로 보여요.</p>)}
+          : <p className={s.targetNote} data-f="invite-note">이 코드로 들어오면 공통이에요. 모든 그룹 사람과 서로 보여요.</p>)}
         <div className={s.card}>
           <div className={s.qrBox}>{ready ? <QR text={link} size={148} /> : <span className={s.qrWait} />}</div>
           <button className={s.code} onClick={async () => { if (ready && await copyText(code)) toast('코드를 복사했어요'); }} aria-label="초대 코드 복사" disabled={!ready}>

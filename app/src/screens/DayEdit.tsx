@@ -181,7 +181,7 @@ export function DayEdit() {
         {/* 따로 보기 그룹이 있으면 (관리자): 누구에게 보일지 */}
         {isOwner && circles.list.length > 0 && (
           <Group title="보일 사람" footer={scope
-            ? `‘${circles.list.find((c) => c.id === scope)?.name}’ 사람과 공통 가족에게만 홈 공지 · 알림이 가요. 다른 그룹에는 안 보여요.`
+            ? `‘${circles.list.find((c) => c.id === scope)?.name}’ 사람과 공통에게만 홈 공지 · 알림이 가요. 다른 그룹에는 안 보여요.`
             : '모든 멤버에게 보여요.'}>
             <div className={s.presets} role="radiogroup" aria-label="보일 사람" style={{ padding: 'var(--s-3) var(--s-4)', margin: 0 }} data-f="day-scope">
               {[{ id: '', name: '모두' }, ...circles.list].map((c) => (
