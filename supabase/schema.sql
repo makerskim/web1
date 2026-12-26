@@ -955,3 +955,8 @@ drop policy if exists photos_insert on storage.objects;
 drop policy if exists photos_delete on storage.objects;
 create policy photos_delete on storage.objects for delete to authenticated
   using (bucket_id = 'photos' and (owner_id = auth.uid()::text or public.is_owner_path(name)));
+
+-- 데이터베이스가 쉬지 않게 (Supabase 무료는 7일 동안 아무도 안 쓰면 잠들어요): GitHub이 며칠마다 불러요. 아무 데이터도 안 보여 줘요
+create or replace function public.ping() returns integer language sql stable as 'select 1';
+revoke all on function public.ping() from public;
+grant execute on function public.ping() to anon, authenticated;

@@ -40,7 +40,6 @@ export type DriveSetup =
   | { state: 'missing' | 'old' | 'jwt' | 'offline' | 'unreachable' | 'error' };
 
 let setup: Promise<DriveSetup> | null = null;
-let known: DriveSetup | null = null;
 async function loadSetup(): Promise<DriveSetup> {
   try {
     const r = await fnCall<{ clientId?: string; apiKey?: string; ready?: boolean; need?: string[]; problem?: string | null; vapid?: string | null }>('config');
@@ -72,11 +71,9 @@ export const driveCheckUrl = () => fnUrl('config');
 
 /** 준비됐을 때만 기억해요 (설정을 마치고 다시 열면 바로 반영) */
 export function driveSetup(fresh = false) {
-  if (!setup || fresh) setup = loadSetup().then((r) => { known = r; if (r.state !== 'ready') setup = null; return r; });
+  if (!setup || fresh) setup = loadSetup().then((r) => { if (r.state !== 'ready') setup = null; return r; });
   return setup;
 }
-/** 지금 알고 있는 API 키 (없으면 null) */
-export const apiKeyNow = () => (known?.state === 'ready' ? known.apiKey : null);
 
 /** 준비가 안 됐을 때 알려 줄 말 (설명서 6번의 몇 단계인지) */
 export function setupHelp(st: Exclude<DriveSetup, { state: 'ready' }>) {

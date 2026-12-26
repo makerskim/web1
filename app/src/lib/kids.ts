@@ -128,8 +128,6 @@ export const weeksText = (w: number, d: number) => `${w}주${d ? ` ${d}일` : ''
 /** '33주 2일이에요' · '37주예요' */
 export const weeksIs = (w: number, d: number) => `${weeksText(w, d)}${d ? '이에요' : '예요'}`;
 
-/** 'D-68' · 'D-day' · 'D+3' */
-export const ddayText = (i: DueInfo) => (i.daysLeft > 0 ? `D-${i.daysLeft.toLocaleString()}` : i.daysLeft === 0 ? 'D-day' : `D+${(-i.daysLeft).toLocaleString()}`);
 /** 이름 아래 한 줄: '만나기까지 68일' · '오늘이 예정일이에요' · '예정일이 3일 지났어요' */
 export const dueStatus = (i: DueInfo) => (i.daysLeft > 0 ? `만나기까지 ${i.daysLeft.toLocaleString()}일` : i.daysLeft === 0 ? '오늘이 예정일이에요' : `예정일이 ${(-i.daysLeft).toLocaleString()}일 지났어요`);
 

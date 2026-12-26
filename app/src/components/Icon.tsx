@@ -82,8 +82,6 @@ const P = {
 
 export type IconName = keyof typeof P;
 
-export const ICON_NAMES = Object.keys(P) as IconName[];
-
 export function Icon({ name, size = 24, stroke = 1.8, filled = false, className, style }: {
   name: IconName; size?: number; stroke?: number; filled?: boolean; className?: string; style?: CSSProperties;
 }) {

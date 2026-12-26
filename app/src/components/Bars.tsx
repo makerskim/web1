@@ -43,15 +43,6 @@ export function TopBar({ title, left, right, large = false, back = false, white 
   );
 }
 
-export function IconButton({ icon, label, onClick, badge }: { icon: IconName; label: string; onClick?: () => void; badge?: boolean }) {
-  return (
-    <motion.button whileTap={{ scale: 0.9 }} className={s.iconBtn} onClick={onClick} aria-label={label}>
-      <Icon name={icon} size={24} />
-      {badge && <i className={s.dot} />}
-    </motion.button>
-  );
-}
-
 const TABS: Array<{ to: string; icon: IconName; label: string }> = [
   { to: '/home', icon: 'home', label: '홈' },
   { to: '/grid', icon: 'grid', label: '모아보기' },

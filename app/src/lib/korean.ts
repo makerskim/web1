@@ -7,7 +7,6 @@ export function hasBatchim(word: string) {
 }
 export const subj = (n: string) => `${n}${hasBatchim(n) ? '이' : '가'}`;
 export const obj = (n: string) => `${n}${hasBatchim(n) ? '을' : '를'}`;
-export const topic = (n: string) => `${n}${hasBatchim(n) ? '은' : '는'}`;
 // '그룹1' → '이에요', '그룹2' → '예요' (낱말 뒤에 붙여 써요)
 export const ieyo = (n: string) => (hasBatchim(n) ? '이에요' : '예요');
 // '하준' → '하준이', '서아' → '서아'

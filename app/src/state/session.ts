@@ -152,4 +152,3 @@ export const useSession = create<Session>((set, get) => ({
 }));
 
 export const useAlbum = () => useSession((s) => s.albums.find((a) => a.id === s.albumId) || null);
-export const useMe = () => useSession((s) => s.me);

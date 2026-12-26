@@ -67,5 +67,3 @@ export async function clearCache() {
   urls.clear();
   await kv.clear().catch(() => {});
 }
-
-export const cacheCount = () => kv.count().catch(() => 0);
