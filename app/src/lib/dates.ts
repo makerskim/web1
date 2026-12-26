@@ -35,12 +35,6 @@ export function fmtShort(v: D) {
   return d.getFullYear() === new Date().getFullYear() ? `${d.getMonth() + 1}월 ${d.getDate()}일` : `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일`;
 }
 
-export function fmtDots(v: D) {
-  const d = toDate(v);
-  if (!d) return '';
-  return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
-}
-
 export function fmtMonth(v: D) {
   const d = toDate(v)!;
   return `${d.getFullYear()}년 ${d.getMonth() + 1}월`;
@@ -96,18 +90,6 @@ export function babyMonths(birthday: D, at: D = new Date()) {
   const monthEnd = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
   if (d.getDate() < b.getDate() && d.getDate() < monthEnd) m -= 1;
   return m;
-}
-
-// "생후 123일", "만 2살 3개월", "출산 D-10"
-export function babyAge(birthday: D, at: D = new Date(), { short = false } = {}) {
-  const day = babyDay(birthday, at);
-  if (day === null) return '';
-  if (day < 1) return `출산 D-${1 - day}`;
-  const m = babyMonths(birthday, at)!;
-  if (m < 24) return short || m < 1 ? `생후 ${day}일` : `생후 ${day}일 · ${m}개월`;
-  const y = Math.floor(m / 12);
-  const rest = m % 12;
-  return rest ? `만 ${y}살 ${rest}개월` : `만 ${y}살`;
 }
 
 /** y년 뒤 같은 날 (2월 29일은 윤년이 아니면 2월 28일) */
@@ -212,16 +194,6 @@ export function isYearlyDay(date: D, at: D) {
   if (!b || !d) return false;
   const a = sameDayIn(b, d.getFullYear());
   return a.getMonth() === d.getMonth() && a.getDate() === d.getDate();
-}
-
-/** 생일처럼 해마다: 다음 그날까지 며칠 (오늘이면 0). 넣은 해와 상관없이 올해 그날이 지났으면 내년 */
-export function nextYearly(date: D, at: D = new Date()) {
-  const b = toDate(date), now = toDate(at);
-  if (!b || !now) return null;
-  const today = startOfDay(now);
-  let next = sameDayIn(b, today.getFullYear());
-  if (+next < +today) next = sameDayIn(b, today.getFullYear() + 1);
-  return { date: ymd(next), daysLeft: Math.round((+next - +today) / DAY) };
 }
 
 /** 시작한 날부터 몇 년 · 몇 개월 · 며칠 (달이 바뀐 날부터 남은 날을 세요). 시작 전이면 null */

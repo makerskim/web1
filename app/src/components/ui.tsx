@@ -9,7 +9,6 @@ import { Icon, type IconName } from './Icon';
 import s from './ui.module.css';
 
 export const spring = { type: 'spring' as const, stiffness: 420, damping: 38, mass: 0.9 };
-export const softSpring = { type: 'spring' as const, stiffness: 260, damping: 30 };
 
 // ---------- 뒤로 가기로 닫기 ----------
 // 창을 열 때 기록을 하나 쌓고, 휴대폰 '뒤로'를 누르면 맨 위 창만 닫아요.
@@ -318,11 +317,6 @@ export function useLatest<T>(v: T) {
   const r = useRef(v);
   r.current = v;
   return r;
-}
-
-export function useForceUpdate() {
-  const [, set] = useState(0);
-  return () => set((n) => n + 1);
 }
 
 /** 두 번 눌러도 한 번만 (저장하는 동안 다시 누르면 무시 — 저장 뒤 화면이 두 번 닫히지 않게) */

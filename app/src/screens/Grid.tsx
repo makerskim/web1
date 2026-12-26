@@ -14,7 +14,6 @@ import { babyMonths, fmtDay, fmtMonth, toDate, ymd } from '../lib/dates';
 import s from './Grid.module.css';
 
 let cache: { albumId: string; items: api.GridItem[] } | null = null;
-export const invalidateGrid = () => { cache = null; };
 
 export function Grid() {
   const album = useAlbum()!;
