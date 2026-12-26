@@ -1,0 +1,29 @@
+# 매일 한 번 점검해요: 사이트 · 데이터베이스 · 서버 기능 (데이터베이스가 잠들지 않게 깨우는 일도 해요)
+# 실패하면 GitHub에 빨간 표시가 남고, 매주 도는 자동 점검(Claude)이 보고 고쳐요
+name: Health check
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      SB: https://nontwyuhvjizyuconxej.supabase.co
+      KEY: sb_publishable_2tY66N_caUEo3oMDMY6sWQ_KFY5rIdw
+    steps:
+      - name: Check
+        run: |
+          try() { for i in 1 2 3; do eval "$1" && return 0; sleep 60; done; echo "::error::$2"; return 1; }
+          ok=0
+          try '[ "$(curl -s -m 30 -X POST "$SB/rest/v1/rpc/ping" -H "apikey: $KEY" -H "Content-Type: application/json" -d "{}")" = "1" ]' \
+            "데이터베이스가 대답하지 않아요 (supabase.com 에서 Paused 면 Restore)" || ok=1
+          try 'curl -s -m 30 "$SB/functions/v1/drive/config" -H "apikey: $KEY" | grep -q not_signed_in' \
+            "서버 기능(drive)이 대답하지 않아요" || ok=1
+          try 'js=$(curl -s -m 30 https://makerskim.github.io/web1/album/ | grep -o "assets/[^\"]*\.js" | head -1) && [ -n "$js" ] && curl -sf -m 30 -o /dev/null "https://makerskim.github.io/web1/album/$js"' \
+            "앱 사이트가 열리지 않아요" || ok=1
+          exit $ok

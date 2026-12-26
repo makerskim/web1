@@ -105,7 +105,6 @@ export function ProfileSheet({ open, onClose }: { open: boolean; onClose: () => 
 const TEXT_SIZES: Array<{ value: TextSize; label: string; px: number }> = [
   { value: 'normal', label: '보통', px: 16 }, { value: 'large', label: '크게', px: 18 }, { value: 'xlarge', label: '아주 크게', px: 20 },
 ];
-const VERSION = '3.0';
 
 function LoginBadge({ provider, size = 30 }: { provider: string; size?: number }) {
   return (
@@ -187,7 +186,7 @@ export function Settings() {
             : <Row icon={<Icon name="phone" size={22} />} label="홈 화면에 추가" detail={install.installed ? '추가됨' : undefined} onClick={addToHome} data-row="install" />}
           <Row icon={<Icon name="shield" size={22} />} label="개인정보처리방침" onClick={() => window.open('privacy.html', '_blank', 'noopener')} data-row="privacy" />
           {/* 만든 때가 보여서, 업데이트 뒤 휴대폰에 새 버전이 왔는지 알 수 있어요 */}
-          <Row icon={<Icon name="info" size={22} />} label="버전" detail={`${VERSION} · ${__BUILT__}`} data-row="version" />
+          <Row icon={<Icon name="info" size={22} />} label="버전" detail={`${__VERSION__} · ${__BUILT__}`} data-row="version" />
         </Group>
 
         <Group>
