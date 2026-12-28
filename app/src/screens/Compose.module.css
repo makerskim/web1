@@ -81,3 +81,23 @@
 .driveGate p { font-size: var(--t-sub); color: var(--c-label-2); line-height: 1.55; }
 .driveGate small { font-size: var(--t-footnote); color: var(--c-label-3); line-height: 1.5; }
 .googleBtn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); }
+
+/* 사진마다 글 쓰기 */
+.capCol { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.capCol textarea { width: 100%; }
+.capWhich { font-size: var(--t-footnote); font-weight: 700; color: var(--c-accent-strong); }
+.capHint { font-size: var(--t-footnote); color: var(--c-label-3); }
+.dots i.wrote:not(.on) { background: var(--c-accent-soft); box-shadow: inset 0 0 0 1.5px var(--c-accent); }
+.doneBtn { flex: none; align-self: flex-start; padding: 6px 12px; border-radius: var(--r-full); background: var(--c-accent); color: #fff; font-size: var(--t-sub); font-weight: 700; }
+
+/* 글 쓰는 중: 키보드 위 보이는 칸에 맞춰 사진을 줄여서 함께 보여요 */
+.write.typing { bottom: auto; top: var(--vv-top, 0px); height: var(--vv-h, 100%); }
+.typing .body { display: flex; flex-direction: column; overflow: hidden; }
+.typing .media { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: var(--s-2) 0 var(--s-1); }
+.typing .track { flex: 1; min-height: 0; }
+.typing .slide { aspect-ratio: auto; height: 100%; max-height: none; }
+.typing .add { height: 100%; }
+.typing .pager { padding-top: var(--s-1); }
+.typing .captionBox { flex: none; margin-top: 0; padding: var(--s-2) var(--gutter); border-bottom: 0; }
+.typing .captionBox textarea { min-height: 2.6rem; max-height: 6.4em; overflow-y: auto; }
+.typing .opts, .typing .note, .typing .driveGate, .typing .foot { display: none; }

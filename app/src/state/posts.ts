@@ -19,6 +19,8 @@ interface PostsState {
   reset: (albumId: string) => void;
   loadFirst: () => Promise<void>;
   loadMore: () => Promise<void>;
+  /** 맨 위 몇 개를 새로 받아 합쳐요 (새로 올린 사진 · 바뀐 리액션 · 지워진 게시물) */
+  refresh: () => Promise<void>;
   put: (p: Post) => void;
   prepend: (p: Post) => void;
   remove: (id: string) => void;
@@ -44,7 +46,10 @@ export const usePosts = create<PostsState>((set, get) => ({
       if (get().albumId !== id || get().range !== range) return;
       const byId = { ...get().byId };
       page.forEach((p) => { byId[p.id] = p; });
-      set({ list: page.map((p) => p.id), byId, done: page.length < PAGE });
+      const ids = page.map((p) => p.id);
+      // 받는 사이 방금 올린 사진이 먼저 들어왔으면 지우지 말고 맨 위에 둬요
+      const newer = get().list.filter((x) => !ids.includes(x) && byId[x] && (!page[0] || byId[x].createdAt > page[0].createdAt));
+      set({ list: [...newer, ...ids], byId, done: page.length < PAGE });
     } catch (e) {
       set({ error: (e as Error).message });
     } finally {
@@ -67,6 +72,27 @@ export const usePosts = create<PostsState>((set, get) => ({
       set({ error: (e as Error).message });
     } finally {
       set({ loading: false });
+    }
+  },
+
+  async refresh() {
+    const { albumId: id, range } = get();
+    if (!id) return;
+    // 처음 불러오는 중이면 그걸로 충분해요
+    if (get().loading && !get().list.length) return;
+    try {
+      const page = await api.posts(id, { range }, PAGE);
+      if (get().albumId !== id || get().range !== range) return;
+      const byId = { ...get().byId };
+      page.forEach((p) => { byId[p.id] = p; });
+      const ids = page.map((p) => p.id);
+      const last = page[page.length - 1];
+      // 받은 범위 안에 있던 예전 것은 새로 받은 걸로 바꾸고 (지워진 건 빠져요), 그보다 오래된 건 그대로 둬요
+      const older = page.length < PAGE ? [] : get().list.filter((x) => !ids.includes(x) && byId[x]
+        && (byId[x].createdAt < last.createdAt || (byId[x].createdAt === last.createdAt && x < last.id)));
+      set({ list: [...ids, ...older], byId, error: null, done: page.length < PAGE ? true : older.length ? get().done : false });
+    } catch {
+      // 새로 고치기는 조용히 (다음에 다시 해요)
     }
   },
 

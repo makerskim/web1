@@ -47,3 +47,8 @@
 
 /* 타임라인: 날짜로 볼 때 · 달 구분 */
 .monthDiv { position: sticky; top: calc(var(--safe-t) + var(--bar-h) + var(--cel-h, 0px)); z-index: 2; margin: 0; padding: var(--s-2) var(--gutter); background: var(--c-glass); -webkit-backdrop-filter: saturate(1.6) blur(14px); backdrop-filter: saturate(1.6) blur(14px); font-size: var(--t-footnote); font-weight: 700; color: var(--c-label-2); letter-spacing: -0.01em; }
+
+/* 아래로 당겨서 새로 고침 */
+.ptr { display: flex; align-items: center; justify-content: center; overflow: hidden; transition: height .18s var(--ease); }
+.ptrIcon { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: var(--c-surface); color: var(--c-accent); box-shadow: var(--e-1); }
+.ptrBusy .ptrIcon { opacity: 1; }

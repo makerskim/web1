@@ -390,6 +390,8 @@ export interface NewPhoto {
   orig?: File;
   /** 동영상이면 길이(초) */
   video?: { dur: number };
+  /** 사진마다 쓴 글 */
+  cap?: string;
 }
 export interface OrigInfo { type: string; ext: string }
 
@@ -441,6 +443,7 @@ export async function createPost(
         path: await put(`${i}.jpg`, ph.blob, 'image/jpeg', true, { small: true }),
         thumb: await put(`${i}_t.jpg`, ph.thumb, 'image/jpeg', true, { small: true }),
         w: ph.w, h: ph.h, ph: ph.ph,
+        ...(ph.cap ? { cap: ph.cap.slice(0, CAP_MAX) } : {}),
       });
     }
     for (let i = 0; i < p.photos.length; i++) {
@@ -491,7 +494,14 @@ export async function updatePost(id: string, p: { caption?: string; takenAt?: st
   return post(check(await sb.from('posts').update(row).eq('id', id).select(POST_COLS).single()) as Row);
 }
 
-/** 공개 범위 바꾸기 (모든 멤버 ↔ 관리자만): 올린 사람이나 관리자 · 부관리자 */
+/** 글 고치기: 쓴 글이 하나뿐이면 게시물 글로, 둘 이상이면 사진마다 (splitCaptions 규칙) */
+export async function setCaptions(p: Post, texts: string[]): Promise<Post> {
+  const { caption, caps } = splitCaptions(texts);
+  check(await sb.rpc('set_post_captions', { p_post: p.id, p_caption: caption, p_caps: p.photos.map((_, i) => caps[i] || '') }));
+  return { ...p, caption, photos: p.photos.map((ph, i) => { const { cap: _old, ...rest } = ph; return caps[i] ? { ...rest, cap: caps[i] } : rest; }) };
+}
+
+/** 공개 범위 바글기 (모든 멤버 ↔ 관리자만): 올린 사람이나 관리자 · 부관리자 */
 export async function setVisibility(p: Post, visibility: Visibility): Promise<Post> {
   check(await sb.rpc('set_post_visibility', { p_post: p.id, p_visibility: visibility }));
   return { ...p, visibility };
@@ -565,3 +575,18 @@ export async function activity(albumId: string): Promise<ActivityEvent[]> {
 }
 
 
+
+/** 사진마다 쓴 글 한 칸 길이 */
+export const CAP_MAX = 300;
+/**
+ * 사진마다 쓴 글 정리: 글이 하나뿐이면 게시물 글(caption)로 (예전처럼 한 번만 보여요),
+ * 둘 이상이면 사진마다(caps) 저장해요
+ */
+export function splitCaptions(texts: string[]): { caption: string; caps: string[] } {
+  const t = texts.map((x) => (x || '').trim());
+  const filled = t.filter(Boolean);
+  if (filled.length <= 1) return { caption: filled[0] || '', caps: [] };
+  return { caption: '', caps: t.map((x) => x.slice(0, CAP_MAX)) };
+}
+/** 게시물에서 사진마다 쓴 글이 있는지 */
+export const hasPhotoCaps = (p: { photos: PhotoMeta[] }) => p.photos.some((x) => !!x.cap);

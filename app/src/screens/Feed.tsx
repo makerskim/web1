@@ -57,7 +57,17 @@ export function Feed() {
   const appear = useRef(posts.length === 0);
   if (posts.length === 0) appear.current = true;
 
-  useEffect(() => { reset(album.id); if (!usePosts.getState().list.length) loadFirst(); }, [album.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 홈에 올 때마다 맨 위를 새로 받아요 (다른 가족이 올린 사진도 바로 보여요)
+  useEffect(() => { reset(album.id); if (!usePosts.getState().list.length) loadFirst(); else usePosts.getState().refresh(); }, [album.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 앱으로 돌아왔을 때 · 켜 둔 동안 1분마다
+  useEffect(() => {
+    const again = () => { if (document.visibilityState === 'visible') usePosts.getState().refresh(); };
+    document.addEventListener('visibilitychange', again);
+    const t = window.setInterval(again, 60_000);
+    return () => { document.removeEventListener('visibilitychange', again); window.clearInterval(t); };
+  }, []);
+  // 아래로 당겨서 새로 고침
+  const pull = usePullRefresh(root, () => usePosts.getState().refresh());
   useEffect(() => {
     const el = end.current;
     if (!el) return;
@@ -118,6 +128,14 @@ export function Feed() {
           </div>
         </div>
       )}
+      <div className={`${s.ptr} ${pull.busy ? s.ptrBusy : ''}`} style={{ height: pull.busy ? 52 : pull.dy, transition: pull.dy && !pull.busy ? "none" : undefined }} aria-hidden={!pull.busy} data-f="ptr">
+        {(pull.busy || pull.dy > 8) && (
+          <span className={s.ptrIcon} style={pull.busy ? undefined : { transform: `rotate(${pull.dy * 3}deg)`, opacity: Math.min(1, pull.dy / PULL_GO) }}>
+            {pull.busy ? <span className={s.spinner} /> : <Icon name="down" size={18} stroke={2.4} />}
+          </span>
+        )}
+        {pull.busy && <span className="sr-only" role="status">새로 고치는 중</span>}
+      </div>
       {/* 맨 위와 첫 사진 사이 띄우기 */}
       <div className={s.headGap} aria-hidden="true" />
 
@@ -173,4 +191,47 @@ export function Feed() {
       <InviteSheet open={welcome} welcome onClose={() => setParams({}, { replace: true })} />
     </Page>
   );
+}
+
+// 아래로 당겨서 새로 고침: 맨 위에서 PULL_GO 만큼 당겼다 놓으면 새로 받아요
+const PULL_GO = 64;
+function usePullRefresh(root: HTMLElement | null, onRefresh: () => Promise<void>) {
+  const [dy, setDy] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const run = useRef(onRefresh);
+  run.current = onRefresh;
+  useEffect(() => {
+    if (!root) return;
+    let y0: number | null = null;
+    let d = 0;
+    const start = (e: TouchEvent) => { y0 = root.scrollTop <= 0 && e.touches.length === 1 ? e.touches[0].clientY : null; d = 0; };
+    const move = (e: TouchEvent) => {
+      if (y0 === null) return;
+      const raw = e.touches[0].clientY - y0;
+      if (root.scrollTop > 0) { y0 = null; if (d) { d = 0; setDy(0); } return; }
+      d = raw > 0 ? Math.min(110, raw * 0.5) : 0;
+      setDy(d);
+    };
+    const end = async () => {
+      if (y0 === null) return;
+      y0 = null;
+      const go = d >= PULL_GO;
+      d = 0;
+      setDy(0);
+      if (!go) return;
+      setBusy(true);
+      try { await Promise.all([run.current(), new Promise((r) => setTimeout(r, 500))]); } finally { setBusy(false); }
+    };
+    root.addEventListener('touchstart', start, { passive: true });
+    root.addEventListener('touchmove', move, { passive: true });
+    root.addEventListener('touchend', end);
+    root.addEventListener('touchcancel', end);
+    return () => {
+      root.removeEventListener('touchstart', start);
+      root.removeEventListener('touchmove', move);
+      root.removeEventListener('touchend', end);
+      root.removeEventListener('touchcancel', end);
+    };
+  }, [root]);
+  return { dy, busy };
 }

@@ -23,7 +23,7 @@ const yearsAgo = (iso: string) => new Date().getFullYear() - new Date(iso).getFu
 /** 오늘과 같은 날(지난해들)에 올린 사진: 1년 전 → 2년 전 … 해마다 묶어서 (같은 해 안에서는 올린 순서) */
 export async function memoriesToday(albumId: string): Promise<Slide[]> {
   const posts = await api.onThisDay(albumId);
-  return posts.flatMap((p) => p.photos.map((ph, i) => ({ ...ph, key: `${p.id}-${i}`, postId: p.id, authorId: p.authorId, createdAt: p.createdAt, caption: i === 0 ? p.caption : '' })))
+  return posts.flatMap((p) => p.photos.map((ph, i) => ({ ...ph, key: `${p.id}-${i}`, postId: p.id, authorId: p.authorId, createdAt: p.createdAt, caption: ph.cap || (i === 0 ? p.caption : '') })))
     .sort((a, b) => yearsAgo(a.createdAt) - yearsAgo(b.createdAt) || a.createdAt.localeCompare(b.createdAt));
 }
 

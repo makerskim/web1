@@ -82,3 +82,6 @@
 .cmtLink { display: flex; align-items: center; min-height: 2.75rem; padding: 0 var(--s-4) 0 0; text-align: left; color: var(--c-label-2); font-size: var(--t-callout); }
 .cmtLink:active { opacity: .6; }
 .time { font-size: var(--t-caption); color: var(--c-label-3); margin-top: 2px; }
+
+/* 사진마다 쓴 글: 몇 번째 사진의 글인지 */
+.capNo { display: inline-block; margin-right: 2px; padding: 0 6px; border-radius: var(--r-full); background: var(--c-surface-2); color: var(--c-label-3); font-size: var(--t-footnote); font-weight: 700; font-variant-numeric: tabular-nums; vertical-align: 1px; }

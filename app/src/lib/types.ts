@@ -92,6 +92,8 @@ export interface PhotoMeta {
   dur?: number;
   /** 동영상 형식 (video/mp4 …) */
   mime?: string;
+  /** 사진마다 쓴 글 (글을 둘 이상 썼을 때만. 하나뿐이면 게시물 글로 저장해요) */
+  cap?: string;
 }
 
 export interface Like { userId: string; createdAt: string; emoji: Reaction }
