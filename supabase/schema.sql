@@ -345,6 +345,8 @@ begin
        -- 동영상: 파일은 구글 드라이브에만, 길이는 숫자로
        or (x ? 'kind' and (x->>'kind' <> 'video' or coalesce(x->>'orig', '') !~ '^gd:[A-Za-z0-9_-]{10,200}$'))
        or (x ? 'dur' and jsonb_typeof(x->'dur') <> 'number')
+       -- 사진마다 쓴 글: 300자까지
+       or (x ? 'cap' and (jsonb_typeof(x->'cap') <> 'string' or char_length(x->>'cap') > 300))
   ) then
     raise exception 'bad_photo_path';
   end if;
@@ -960,3 +962,21 @@ create policy photos_delete on storage.objects for delete to authenticated
 create or replace function public.ping() returns integer language sql stable as 'select 1';
 revoke all on function public.ping() from public;
 grant execute on function public.ping() to anon, authenticated;
+
+-- 게시물 글 고치기 (사진마다 쓴 글 포함): 올린 사람만
+-- 글이 하나뿐이면 게시물 글(caption)로, 둘 이상이면 사진마다(photos[].cap) 저장해요
+create or replace function public.set_post_captions(p_post uuid, p_caption text, p_caps text[])
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare r public.posts;
+begin
+  select * into r from posts where id = p_post for update;
+  if r.id is null or r.author_id is distinct from auth.uid() then raise exception 'not_found'; end if;
+  update posts set caption = left(coalesce(btrim(p_caption), ''), 2000), photos = (
+    select jsonb_agg(case when coalesce(btrim(p_caps[t.i::int]), '') = '' then t.ph - 'cap'
+                          else jsonb_set(t.ph, '{cap}', to_jsonb(left(btrim(p_caps[t.i::int]), 300))) end order by t.i)
+    from jsonb_array_elements(r.photos) with ordinality as t(ph, i))
+  where id = p_post;
+  return jsonb_build_object('ok', true);
+end $$;
+revoke all on function public.set_post_captions(uuid, text, text[]) from public, anon;
+grant execute on function public.set_post_captions(uuid, text, text[]) to authenticated;

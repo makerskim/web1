@@ -65,12 +65,13 @@ export function Comments({ post, open, onClose }: { post: Post | null; open: boo
       {live && author && (
         <div className={s.wrap}>
           <div className={s.list} ref={list}>
-            {live.caption && (
-              <div className={`${s.row} ${s.cap}`}>
+            {/* 게시물 글 (사진마다 썼으면 사진 순서대로 모두) */}
+            {(live.caption ? [live.caption] : live.photos.map((x, i) => (x.cap ? `${i + 1}. ${x.cap}` : '')).filter(Boolean)).map((t, i) => (
+              <div key={i} className={`${s.row} ${s.cap}`}>
                 <Avatar src={author.avatar} name={author.displayName} size={32} />
-                <p><b>{author.displayName}</b> {live.caption}<time>{timeAgo(live.createdAt)}</time></p>
+                <p><b>{author.displayName}</b> {t}<time>{timeAgo(live.createdAt)}</time></p>
               </div>
-            )}
+            ))}
             {!live.comments.length && <p className={s.empty}>첫 댓글을 남겨 보세요</p>}
             <AnimatePresence initial={false}>
               {live.comments.map((c) => {

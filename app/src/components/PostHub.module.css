@@ -1,2 +1,7 @@
 .edit { display: flex; flex-direction: column; gap: var(--s-4); }
 .edit textarea { width: 100%; border: 0; border-radius: var(--r-md); background: var(--c-surface-2); padding: var(--s-4); font-size: var(--t-callout); line-height: 1.5; resize: none; outline: none; }
+.editHint { font-size: var(--t-footnote); color: var(--c-label-3); line-height: 1.5; }
+.editList { display: flex; flex-direction: column; gap: var(--s-3); max-height: 55vh; max-height: 55dvh; overflow-y: auto; }
+.editRow { display: flex; gap: var(--s-3); align-items: stretch; }
+.editThumb { flex: none; width: 4.5rem; height: 4.5rem; border-radius: var(--r-sm); overflow: hidden; }
+.editRow textarea { flex: 1; min-width: 0; padding: var(--s-3); }

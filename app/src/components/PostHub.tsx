@@ -8,6 +8,7 @@ import { LikesSheet } from './LikesSheet';
 import { Viewer, type ViewItem } from './Viewer';
 import { Sheet, afterBack, confirm, menu, progress, toast, copyText } from './ui';
 import { Button } from './Button';
+import { Photo } from './Photo';
 import { useSession } from '../state/session';
 import { usePosts } from '../state/posts';
 import * as api from '../lib/api';
@@ -104,20 +105,46 @@ async function changeVisibility(p: Post, to: Visibility) {
   } catch (e) { toast((e as Error).message); }
 }
 
+// 글 고치기: 사진이 여럿이면 사진마다 칸이 있어요 (하나만 쓰면 게시물 글로 한 번만 보여요)
 function EditPost({ post, onClose }: { post: Post; onClose: () => void }) {
-  const [caption, setCaption] = useState(post.caption);
+  const many = post.photos.length > 1;
+  const perPhoto = api.hasPhotoCaps(post);
+  const [texts, setTexts] = useState<string[]>(() => (perPhoto ? post.photos.map((x) => x.cap || '') : post.photos.map((_, i) => (i === 0 ? post.caption : ''))));
+  const [busy, setBusy] = useState(false);
+  const set = (i: number, v: string) => setTexts((t) => t.map((x, j) => (j === i ? v : x)));
   const save = async () => {
+    if (busy) return;
+    const split = api.splitCaptions(texts);
+    if (split.caps.length && texts.some((x) => x.trim().length > api.CAP_MAX)) { toast(`사진마다 글을 쓰면 한 사진에 ${api.CAP_MAX}자까지 쓸 수 있어요`); return; }
+    setBusy(true);
     try {
-      const next = await api.updatePost(post.id, { caption: caption.trim() });
+      // 사진마다 글을 쓰거나 지울 때만 새 방식으로 (예전 데이터베이스에서도 한 칸 글은 고쳐져요)
+      const next = split.caps.length || perPhoto ? await api.setCaptions(post, texts) : await api.updatePost(post.id, { caption: split.caption });
       usePosts.getState().put(next);
       toast('고쳤어요');
       onClose();
-    } catch (e) { toast((e as Error).message); }
+    } catch (e) { toast((e as Error).message); } finally { setBusy(false); }
   };
+  if (!many) {
+    return (
+      <div className={s.edit}>
+        <textarea value={texts[0]} onChange={(e) => set(0, e.target.value)} maxLength={2000} rows={5} placeholder="사진 이야기" aria-label="사진 이야기" data-f="caption" />
+        <Button size="lg" block onClick={save} disabled={busy} data-save>저장</Button>
+      </div>
+    );
+  }
   return (
     <div className={s.edit}>
-      <textarea value={caption} onChange={(e) => setCaption(e.target.value)} maxLength={2000} rows={5} placeholder="사진 이야기" aria-label="사진 이야기" data-f="caption" />
-      <Button size="lg" block onClick={save} data-save>저장</Button>
+      <p className={s.editHint}>사진마다 이야기를 쓸 수 있어요. 한 사진에만 쓰면 게시물 글로 한 번만 보여요.</p>
+      <div className={s.editList}>
+        {post.photos.map((ph, i) => (
+          <label key={ph.path} className={s.editRow} data-f="cap-row">
+            <Photo albumId={post.albumId} path={ph.thumb} ph={ph.ph} className={s.editThumb} />
+            <textarea value={texts[i]} onChange={(e) => set(i, e.target.value)} maxLength={2000} rows={2} placeholder={`${i + 1}번째 사진 이야기`} aria-label={`${i + 1}번째 사진 이야기`} data-f="caption" />
+          </label>
+        ))}
+      </div>
+      <Button size="lg" block onClick={save} disabled={busy} data-save>저장</Button>
     </div>
   );
 }

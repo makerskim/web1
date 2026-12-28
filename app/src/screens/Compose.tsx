@@ -34,7 +34,10 @@ type Stage = 'idle' | 'write';
 interface ComposeState {
   stage: Stage;
   photos: PickedPhoto[];
-  caption: string;
+  /** 사진마다 쓴 글 (사진 id → 글). 하나만 쓰면 게시물 글로 올라가요 */
+  caps: Record<string, string>;
+  /** 지금 보고 있는 사진 번호 (글 칸이 이 사진의 글이에요) */
+  at: number;
   busy: boolean;
   /** 잠깐 '뒤로' 기록을 내려놓은 상태 (물어보는 중) */
   hold: boolean;
@@ -51,7 +54,7 @@ const SHRINK_KEY = 'pm-compose-shrink';
 const read = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const save = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* 무시 */ } };
 const lastBg = (): PhotoBg => { const v = read(BG_KEY); return v === 'black' || v === 'white' ? v : 'blur'; };
-const empty = () => ({ stage: 'idle' as Stage, photos: [], caption: '', busy: false, hold: false, bg: lastBg(), visibility: 'all' as Visibility, shrink: read(SHRINK_KEY) === '1' });
+const empty = () => ({ stage: 'idle' as Stage, photos: [], caps: {}, at: 0, busy: false, hold: false, bg: lastBg(), visibility: 'all' as Visibility, shrink: read(SHRINK_KEY) === '1' });
 const EMPTY = empty();
 const useCompose = create<ComposeState>(() => ({ ...EMPTY }));
 
@@ -117,13 +120,15 @@ async function onPicked() {
 export const startCompose = () => openPicker(false);
 const addPhotos = () => openPicker(true);
 
+const wrote = (caps: Record<string, string>) => Object.values(caps).some((x) => x.trim());
+
 // 한 장면만 기다려요 (내려놓은 게 그려진 다음 바로 다시 쌓게). 화면이 숨겨져 멈춰도 넘어가요
 const nextFrame = () => new Promise<void>((r) => { requestAnimationFrame(() => r()); setTimeout(r, 100); });
 
 // 휴대폰 '뒤로': 쓴 글이 있으면 물어보고, 없으면 바로 닫아요. 올리는 중에는 닫지 않아요
 async function onBack() {
   const st = useCompose.getState();
-  if (!st.busy && (confirmed || !st.caption.trim())) { closeCompose(); return; }
+  if (!st.busy && (confirmed || !wrote(st.caps))) { closeCompose(); return; }
   // '뒤로'로 기록이 하나 빠졌어요 → 잠깐 내려놨다가 다시 쌓아요
   useCompose.setState({ hold: true });
   if (st.busy) {
@@ -157,7 +162,11 @@ function Write({ photos, onDone }: { photos: PickedPhoto[]; onDone: () => void }
   const album = useSession((st) => st.album())!;
   const me = useSession((st) => st.me)!;
   const mine = useSession((st) => st.member(me.id));
-  const caption = useCompose((st) => st.caption);
+  const caps = useCompose((st) => st.caps);
+  const at = Math.min(useCompose((st) => st.at), photos.length - 1);
+  const cur = photos[at];
+  const caption = (cur && caps[cur.id]) || '';
+  const many = photos.length > 1;
   const busy = useCompose((st) => st.busy);
   const bg = useCompose((st) => st.bg);
   const visibility = useCompose((st) => st.visibility);
@@ -171,13 +180,30 @@ function Write({ photos, onDone }: { photos: PickedPhoto[]; onDone: () => void }
   useEffect(() => { loadMyDrive(); preloadDrive(); }, []);
   const login = async () => { if (await linkDrive()) toast('구글 드라이브와 연동했어요. 이제 공유를 눌러 주세요'); };
 
-  // 글이 길어지면 칸도 같이 늘어나요
+  // 글이 길어지면 칸도 같이 늘어나요 (글을 쓰는 중에는 사진이 보이게 몇 줄까지만)
+  const [typing, setTyping] = useState(false);
   useEffect(() => {
     const t = text.current;
     if (!t) return;
     t.style.height = 'auto';
     t.style.height = `${t.scrollHeight}px`;
-  }, [caption]);
+  }, [caption, typing]);
+  // 키보드가 올라오면 보이는 칸(키보드 위)에 맞춰 사진을 줄여서, 사진을 보면서 글을 쓸 수 있어요
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    const el = root.current;
+    if (!typing || !vv || !el) return;
+    const fit = () => {
+      el.style.setProperty('--vv-h', `${Math.round(vv.height)}px`);
+      el.style.setProperty('--vv-top', `${Math.round(vv.offsetTop)}px`);
+    };
+    fit();
+    vv.addEventListener('resize', fit);
+    vv.addEventListener('scroll', fit);
+    return () => { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); el.style.removeProperty('--vv-h'); el.style.removeProperty('--vv-top'); };
+  }, [typing]);
+  const setCaption = (v: string) => { if (cur) useCompose.setState({ caps: { ...useCompose.getState().caps, [cur.id]: v } }); };
 
   // 닫기(X): 고른 사진이 있으니 한 번 물어봐요
   const askClose = async () => {
@@ -198,12 +224,20 @@ function Write({ photos, onDone }: { photos: PickedPhoto[]; onDone: () => void }
     const p = st.photos.find((x) => x.id === id);
     if (!p || st.photos.length < 2) return;
     releasePhoto(p);
-    useCompose.setState({ photos: st.photos.filter((x) => x.id !== id) });
+    const { [id]: _gone, ...caps } = st.caps;
+    useCompose.setState({ photos: st.photos.filter((x) => x.id !== id), caps });
   };
 
   const share = async () => {
     if (useCompose.getState().busy) return;
     if (needDrive) { toast('먼저 구글 드라이브와 연동해 주세요'); return; }
+    // 글이 하나뿐이면 게시물 글로, 둘 이상이면 사진마다 (한 칸에 300자까지)
+    const texts = photos.map((x) => caps[x.id] || '');
+    const { caption: postCaption, caps: photoCaps } = api.splitCaptions(texts);
+    if (photoCaps.length && texts.some((x) => x.trim().length > api.CAP_MAX)) {
+      toast(`사진마다 글을 쓰면 한 사진에 ${api.CAP_MAX}자까지 쓸 수 있어요`);
+      return;
+    }
     // 동영상 줄이기는 누른 바로 그 순간에 준비해야 해요 (아이폰은 그때만 소리와 함께 틀 수 있어요)
     const vids = photos.filter((x) => x.video);
     const jobs = shrink && vids.length ? prepareShrink(vids.map((x) => x.file)) : [];
@@ -226,7 +260,7 @@ function Write({ photos, onDone }: { photos: PickedPhoto[]; onDone: () => void }
       let at = 0;
       // 한 장씩 만들어서 메모리를 아껴요. 원본은 언제나 함께 올려요
       for (let i = 0; i < photos.length; i++) {
-        const item: api.NewPhoto = { ...(await exportPhoto(photos[i])) };
+        const item: api.NewPhoto = { ...(await exportPhoto(photos[i])), ...(photoCaps[i] ? { cap: photoCaps[i] } : {}) };
         const f = photos[i].file;
         const v = photos[i].video;
         if (v) {
@@ -249,7 +283,7 @@ function Write({ photos, onDone }: { photos: PickedPhoto[]; onDone: () => void }
       if (skipped) toast(`${skipped}장은 원본으로 올릴 수 없어 일반 화질로 올려요`);
       if (kept) toast(kept === jobs.length ? '동영상 크기를 줄이지 못해 원본으로 올려요' : `동영상 ${kept}개는 줄이지 못해 원본으로 올려요`);
       p.set(prep, '내 구글 드라이브에 올리는 중');
-      const { post, skippedOriginals } = await api.createPost(album, { caption: caption.trim(), takenAt: first.toISOString(), photos: out, bg, visibility }, (f) => p.set(prep + f * (1 - prep)));
+      const { post, skippedOriginals } = await api.createPost(album, { caption: postCaption, takenAt: first.toISOString(), photos: out, bg, visibility }, (f) => p.set(prep + f * (1 - prep)));
       p.close();
       usePosts.getState().prepend(post);
       // 가족에게 알림 (켜 둔 사람에게만)
@@ -272,18 +306,24 @@ function Write({ photos, onDone }: { photos: PickedPhoto[]; onDone: () => void }
   };
 
   return (
-    <motion.div className={s.write} initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }} transition={{ type: 'spring', stiffness: 380, damping: 38 }}>
+    <motion.div ref={root} className={`${s.write} ${typing ? s.typing : ''}`} initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }} transition={{ type: 'spring', stiffness: 380, damping: 38 }}>
       <header className={s.top}>
         <button className={s.iconBtn} onClick={askClose} aria-label="닫기" data-w="close"><Icon name="close" size={26} /></button>
         <h2>새 게시물</h2>
         <span />
       </header>
       <div className={s.body}>
-        <Carousel photos={photos} onRemove={remove} bg={bg} />
+        <Carousel photos={photos} onRemove={remove} bg={bg} caps={caps} />
         <label className={s.captionBox}>
           <Avatar src={mine.avatar} name={mine.displayName} size={36} />
-          <textarea ref={text} value={caption} onChange={(e) => useCompose.setState({ caption: e.target.value })} maxLength={2000} rows={3}
-            placeholder="사진에 이야기를 남겨 보세요" aria-label="사진 이야기" data-w="caption" />
+          <span className={s.capCol}>
+            {many && <small className={s.capWhich} data-w="cap-which">{at + 1}번째 사진의 이야기 · 옆으로 넘기면 다음 사진에 써요</small>}
+            <textarea ref={text} value={caption} onChange={(e) => setCaption(e.target.value)} maxLength={2000} rows={typing ? 2 : 3}
+              onFocus={() => setTyping(true)} onBlur={() => setTyping(false)}
+              placeholder={many ? '이 사진에 이야기를 남겨 보세요' : '사진에 이야기를 남겨 보세요'} aria-label={many ? `${at + 1}번째 사진 이야기` : '사진 이야기'} data-w="caption" />
+            {many && !typing && <small className={s.capHint} data-w="cap-hint">한 사진에만 쓰면 게시물 글로 한 번만 보여요</small>}
+          </span>
+          {typing && <button type="button" className={s.doneBtn} onMouseDown={(e) => e.preventDefault()} onClick={() => text.current?.blur()} data-w="cap-done">완료</button>}
         </label>
         <Options photos={photos} bg={bg} visibility={visibility} shrink={shrink} owner={canManage(album.myRole)} />
         {!needDrive && myDrive.email && (
@@ -353,9 +393,10 @@ function Options({ photos, bg, visibility, shrink, owner }: { photos: PickedPhot
 }
 
 // 고른 사진들: 옆으로 넘겨 보기 + 빼기 + 더 넣기 (양옆 배경은 고른 대로 미리 보여요)
-function Carousel({ photos, onRemove, bg }: { photos: PickedPhoto[]; onRemove: (id: string) => void; bg: PhotoBg }) {
+function Carousel({ photos, onRemove, bg, caps }: { photos: PickedPhoto[]; onRemove: (id: string) => void; bg: PhotoBg; caps: Record<string, string> }) {
   const track = useRef<HTMLDivElement>(null);
-  const [index, setIndex] = useState(0);
+  const index = useCompose((st) => st.at);
+  const setIndex = (i: number) => { if (useCompose.getState().at !== i) useCompose.setState({ at: i }); };
   const prevCount = useRef(photos.length);
   const many = photos.length > 1;
   const at = Math.min(index, photos.length - 1);
@@ -417,7 +458,8 @@ function Carousel({ photos, onRemove, bg }: { photos: PickedPhoto[]; onRemove: (
         <div className={s.pager}>
           <span className={s.counter} aria-live="polite">{at + 1}/{photos.length}</span>
           <span className={s.dots} aria-hidden="true">
-            {photos.map((p, i) => <i key={p.id} className={i === at ? s.on : ''} />)}
+            {/* 글을 쓴 사진은 점이 조금 달라요 */}
+            {photos.map((p, i) => <i key={p.id} className={`${i === at ? s.on : ''} ${caps[p.id]?.trim() ? s.wrote : ''}`} />)}
           </span>
         </div>
       )}

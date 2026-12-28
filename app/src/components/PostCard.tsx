@@ -104,12 +104,15 @@ export function PostCard({ post, h, full = false }: { post: Post; h: PostHandler
   const rest = likers.length - named.length;
   const last = named[named.length - 1]?.displayName || '';
   // 글이 두 줄을 넘으면 '더 보기'
+  // 사진마다 글을 썼으면 지금 보이는 사진의 글을, 아니면 게시물 글을 보여요
+  const perPhoto = post.photos.some((x) => !!x.cap);
+  const caption = perPhoto ? (post.photos[idx]?.cap || '') : post.caption;
   const capRef = useRef<HTMLParagraphElement>(null);
   const [long, setLong] = useState(false);
   useLayoutEffect(() => {
     const el = capRef.current;
     setLong(!!el && !open && el.scrollHeight > el.clientHeight + 1);
-  }, [post.caption, open]);
+  }, [caption, open]);
   const nComments = post.comments.length;
 
   return (
@@ -188,10 +191,10 @@ export function PostCard({ post, h, full = false }: { post: Post; h: PostHandler
             </span>
           </button>
         )}
-        {post.caption && (
+        {caption && (
           <>
-            <p ref={capRef} className={`${s.caption} ${open ? s.open : ''}`} onClick={() => setOpen(true)}>
-              <b>{author.displayName}</b> {post.caption}
+            <p ref={capRef} className={`${s.caption} ${open ? s.open : ''}`} onClick={() => setOpen(true)} data-f="caption" data-photo-cap={perPhoto ? idx + 1 : undefined}>
+              <b>{author.displayName}</b> {perPhoto && post.photos.length > 1 && <span className={s.capNo}>{idx + 1}/{post.photos.length}</span>} {caption}
             </p>
             {long && <button className={s.more} onClick={() => setOpen(true)}>더 보기</button>}
           </>

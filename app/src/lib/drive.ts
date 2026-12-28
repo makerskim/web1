@@ -216,7 +216,11 @@ function xhr(method: string, url: string, headers: Record<string, string>, body:
     x.open(method, url);
     Object.entries(headers).forEach(([k, v]) => x.setRequestHeader(k, v));
     if (onProgress) x.upload.onprogress = (e) => onProgress(e.loaded);
-    x.onload = () => resolve({ status: x.status, text: x.responseText, location: x.getResponseHeader('Location'), range: x.getResponseHeader('Range') });
+    // 보이는 머리글만 읽어요 (없는 머리글을 물으면 브라우저가 오류를 남겨요)
+    x.onload = () => {
+      const h = Object.fromEntries(x.getAllResponseHeaders().trim().split(/[\r\n]+/).map((l) => { const i = l.indexOf(':'); return [l.slice(0, i).trim().toLowerCase(), l.slice(i + 1).trim()]; }));
+      resolve({ status: x.status, text: x.responseText, location: h.location || null, range: h.range || null });
+    };
     x.onerror = () => resolve({ status: 0, text: '', location: null, range: null });
     x.send(body);
   });
