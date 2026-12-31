@@ -53,7 +53,7 @@ function kakaoBlocked() {
   return true;
 }
 
-export async function savePhotos(albumId: string, photos: PhotoMeta[], naming?: SaveName, original = false) {
+async function savePhotos(albumId: string, photos: PhotoMeta[], naming?: SaveName, original = false) {
   if (kakaoBlocked()) return;
   // 아주 큰 동영상: 구글 드라이브 화면을 열어 거기서 내려받아요
   const big = photos.filter((p) => p.kind === 'video' && p.orig && isDrive(p.orig) && (p.origSize || 0) > BIG_VIDEO);

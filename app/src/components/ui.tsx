@@ -8,7 +8,7 @@ import { create } from 'zustand';
 import { Icon, type IconName } from './Icon';
 import s from './ui.module.css';
 
-export const spring = { type: 'spring' as const, stiffness: 420, damping: 38, mass: 0.9 };
+const spring = { type: 'spring' as const, stiffness: 420, damping: 38, mass: 0.9 };
 
 // ---------- 뒤로 가기로 닫기 ----------
 // 창을 열 때 기록을 하나 쌓고, 휴대폰 '뒤로'를 누르면 맨 위 창만 닫아요.

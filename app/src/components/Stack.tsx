@@ -11,8 +11,8 @@ import s from './Stack.module.css';
 
 type Dir = 'push' | 'pop' | 'fade' | 'none';
 const ROOTS = new Set(['/', '/home', '/grid', '/activity', '/album']);
-export const depthOf = (p: string) => (ROOTS.has(p) ? 0 : p.split('/').filter(Boolean).length);
-export const isRoot = (p: string) => depthOf(p) === 0;
+const depthOf = (p: string) => (ROOTS.has(p) ? 0 : p.split('/').filter(Boolean).length);
+const isRoot = (p: string) => depthOf(p) === 0;
 
 const EASE = [0.32, 0.72, 0, 1] as const; // 아이폰 화면 전환 곡선
 const SLIDE = 0.42;

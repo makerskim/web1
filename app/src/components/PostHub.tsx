@@ -20,13 +20,13 @@ import s from './PostHub.module.css';
 
 interface ViewerReq { items: ViewItem[]; start: number; postLink?: boolean }
 interface HubState { comments: string | null; viewer: ViewerReq | null; edit: string | null; likes: string | null }
-export const useHub = create<HubState>(() => ({ comments: null, viewer: null, edit: null, likes: null }));
+const useHub = create<HubState>(() => ({ comments: null, viewer: null, edit: null, likes: null }));
 
 export const openComments = (postId: string) => useHub.setState({ comments: postId });
 export const openViewer = (req: ViewerReq) => useHub.setState({ viewer: req });
-export const openLikes = (postId: string) => useHub.setState({ likes: postId });
+const openLikes = (postId: string) => useHub.setState({ likes: postId });
 
-export const viewItems = (posts: Post[]): ViewItem[] => posts.flatMap((p) => p.photos.map((ph) => ({
+const viewItems = (posts: Post[]): ViewItem[] => posts.flatMap((p) => p.photos.map((ph) => ({
   ...ph, albumId: p.albumId, postId: p.id, authorId: p.authorId, takenAt: p.takenAt, createdAt: p.createdAt,
 })));
 

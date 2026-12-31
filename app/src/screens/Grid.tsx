@@ -1,4 +1,4 @@
-// 모아보기: 모든 사진을 찍은 달별로 (최근에 찍은 사진부터). '날짜'(하루·한 달)·'올린 사람'으로 거르고, 위의 달 막대로 바로 가요
+// 모아보기: 모든 사진을 올린 달별로 (최근에 올린 사진부터). '날짜'(하루·한 달)·'올린 사람'으로 거르고, 위의 달 막대로 바로 가요
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Page, TopBar } from '../components/Bars';

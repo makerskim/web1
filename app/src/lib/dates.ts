@@ -105,7 +105,7 @@ function yearsToday(base: Date, d: Date) {
   return a.getMonth() === d.getMonth() && a.getDate() === d.getDate() ? y : 0;
 }
 
-export function babyMilestone(birthday: D, at: D = new Date()) {
+function babyMilestone(birthday: D, at: D = new Date()) {
   const day = babyDay(birthday, at);
   if (day === null) return '';
   const b = toDate(birthday)!;
@@ -197,7 +197,7 @@ export function isYearlyDay(date: D, at: D) {
 }
 
 /** 시작한 날부터 몇 년 · 몇 개월 · 며칠 (달이 바뀐 날부터 남은 날을 세요). 시작 전이면 null */
-export function ymdSpan(start: D, at: D = new Date()) {
+function ymdSpan(start: D, at: D = new Date()) {
   const b = toDate(start), now = toDate(at);
   const m = babyMonths(start, at);
   if (!b || !now || m === null || m < 0) return null;

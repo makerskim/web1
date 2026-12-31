@@ -285,6 +285,8 @@ function Write({ photos, onDone }: { photos: PickedPhoto[]; onDone: () => void }
       p.set(prep, '내 구글 드라이브에 올리는 중');
       const { post, skippedOriginals } = await api.createPost(album, { caption: postCaption, takenAt: first.toISOString(), photos: out, bg, visibility }, (f) => p.set(prep + f * (1 - prep)));
       p.close();
+      // 홈을 지난 날짜로 보고 있었으면 풀어요 (방금 올린 사진이 바로 보이게)
+      usePosts.getState().setPeriod(null, null);
       usePosts.getState().prepend(post);
       // 가족에게 알림 (켜 둔 사람에게만)
       api.notify(album.id, 'post', post.id);
