@@ -74,7 +74,7 @@ export function Feed() {
     const io = new IntersectionObserver((en) => en[0].isIntersecting && loadMore(), { root, rootMargin: '900px 0px' });
     io.observe(el);
     return () => io.disconnect();
-  }, [loadMore, posts.length, root]);
+  }, [loadMore, posts.length, done, root]);
 
   // 공지: 생일 · 기념일 · 아기 백일 · 돌 … 7일 전부터 그날까지 (그날은 '축하해요', 지나면 사라져요)
   // 늘 맨 위에, 내려도 앨범 이름 아래에 붙어 있어요
