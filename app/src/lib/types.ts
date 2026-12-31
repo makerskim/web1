@@ -96,7 +96,7 @@ export interface PhotoMeta {
   cap?: string;
 }
 
-export interface Like { userId: string; createdAt: string; emoji: Reaction }
+interface Like { userId: string; createdAt: string; emoji: Reaction }
 export interface Comment { id: string; postId: string; authorId: string; body: string; createdAt: string }
 
 export interface Post {

@@ -47,8 +47,6 @@ export function suggestAlbumName(kids: Child[]) {
 /** '&' 양쪽에 한 칸씩 (씩씩이&튼튼이 → 씩씩이 & 튼튼이) */
 export const spaceAmp = (s: string) => s.replace(/\s*&\s*/g, ' & ').replace(/\s{2,}/g, ' ').trim();
 
-/** 나이·디데이 기준이 되는 아이 (첫 번째) */
-export const primary = (kids: Child[]) => kids[0] || null;
 
 /** 예전 앨범(아이 정보가 baby_name/baby_birthday 하나뿐)도 같은 모양으로 */
 export function kidsFrom(raw: unknown, babyName: string, babyBirthday: string | null): Child[] {
@@ -99,7 +97,7 @@ export interface DueInfo {
 }
 export const FULL_TERM = 280;
 /** 임신 시작일부터 예정일까지 20주 ~ 44주일 때만 그 날짜를 써요 */
-export const TERM_MIN = 140;
+const TERM_MIN = 140;
 export const TERM_MAX = 308;
 export function termDays(c: Pick<Child, 'birthday' | 'start'>): number | null {
   const n = c.start && c.birthday ? daysBetween(c.start, c.birthday) : null;

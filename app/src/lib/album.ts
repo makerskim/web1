@@ -8,9 +8,6 @@ import type { Album } from './types';
 /** 가족·모임 앨범의 시작일 (넣지 않았으면 앨범을 만든 날) */
 export const albumSince = (a: Pick<Album, 'since' | 'createdAt'>) => a.since || (a.createdAt ? ymd(a.createdAt) : null);
 
-// 그날이 이 기념일인지 · 다음 그날 (매년 · 매월 · 매주 · N일마다 · 100일·주년 · 한 번, 음력도): lib/days.ts
-export { dayLabelOn, nextDay } from './days';
-
 /** 나에게 보이는 기념일 전부: 모두에게 보이는 것 + 따로 보기 그룹 것 */
 export const allDays = (a: Pick<Album, 'days'> & Partial<Pick<Album, 'circleDays'>>) => [...(a.days || []), ...(a.circleDays || [])];
 

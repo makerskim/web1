@@ -20,7 +20,7 @@ export const dayOf = (it: Dated) => ymd(new Date(it.createdAt));
 const pad = (n: number) => String(n).padStart(2, '0');
 
 /** 생후 n개월이 시작하는 날 (babyMonths와 같은 셈: 31일생은 짧은 달엔 마지막 날) */
-export function babyMonthStart(birthday: string, n: number) {
+function babyMonthStart(birthday: string, n: number) {
   const b = toDate(birthday)!;
   const t = new Date(b.getFullYear(), b.getMonth() + n, 1);
   const end = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate();
@@ -55,7 +55,7 @@ const dolTitle = (i: number) => `${DOL[i] ?? `${i + 1}번째`} 돌까지`;
 
 // '2026년' · '2026년 8월' · '8월 20일 (목)' · '8월 1일 ~ 8월 15일' · '생후 3개월' · '생후 0~11개월'
 const md = (d: string) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일`;
-export function periodLabel(p: string) {
+function periodLabel(p: string) {
   if (p.length === 4) return `${p}년`;
   if (p.length === 7) return `${p.slice(0, 4)}년 ${Number(p.slice(5))}월`;
   if (p.length === 10) return fmtDay(p);
@@ -99,7 +99,7 @@ export function DateFilter({ value, onChange, items, unit = '장', birthday }: {
 }
 
 /** 올린 사람 · 날짜 아이콘 두 개 (나란히) */
-export function FilterIcons({ value, onChange, items, unit = '장', birthday }: {
+function FilterIcons({ value, onChange, items, unit = '장', birthday }: {
   value: Filter; onChange: (f: Filter) => void; items: Dated[]; unit?: string; birthday?: string | null;
 }) {
   const [who, setWho] = useState(false);

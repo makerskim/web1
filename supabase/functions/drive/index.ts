@@ -719,7 +719,8 @@ Deno.serve(async (req) => {
         const circleOf = await circlesOf(albumId);
         const to = (mem || []).map((m: { user_id: string }) => m.user_id).filter((u: string) => sees(circleOf, u, user.id));
         const subs = await subsFor(to, 'post');
-        const cap = String(p.caption || '').replace(/\s+/g, ' ').trim();
+        // 사진마다 글을 썼으면 첫 번째 글을 보여요
+        const cap = String(p.caption || (p.photos || []).find((x: { cap?: string }) => x.cap)?.cap || '').replace(/\s+/g, ' ').trim();
         return json({ sent: await pushTo(subs, {
           title: fam?.name || 'Pastel Memories', tag: `post-${id}`,
           body: `${who}${batchim(who) ? '이' : '가'} ${what}${batchim(what) ? '을' : '를'} 올렸어요${cap ? `\n${cap.slice(0, 60)}` : ''}`,

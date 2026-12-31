@@ -7,7 +7,7 @@ const A_BPS = 128_000;
 
 // mp4로 녹화할 수 있는 브라우저만 (webm은 아이폰에서 안 열리거나 넘겨 보기가 안 될 때가 있어요)
 const TYPES = ['video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4'];
-export function shrinkType(): string | null {
+function shrinkType(): string | null {
   try {
     if (typeof MediaRecorder === 'undefined' || !('captureStream' in HTMLCanvasElement.prototype)) return null;
     if (typeof AudioContext === 'undefined' && !('webkitAudioContext' in window)) return null;

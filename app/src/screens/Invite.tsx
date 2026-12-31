@@ -10,11 +10,11 @@ import { callNames, ieyo } from '../lib/korean';
 import type { Album } from '../lib/types';
 import s from './Invite.module.css';
 
-export const inviteLink = (code: string) => `${location.origin}${location.pathname}?invite=${code}`;
+const inviteLink = (code: string) => `${location.origin}${location.pathname}?invite=${code}`;
 export const fmtCode = (c: string) => `${c.slice(0, 4)}-${c.slice(4)}`;
 const fmt = fmtCode;
 /** 초대 글 (대화방에 붙여 넣는 것) */
-export function inviteText(album: Album, code: string) {
+function inviteText(album: Album, code: string) {
   const baby = album.babyName ? callNames(album.babyName) : '우리 아이';
   return `${album.kind === 'baby' ? `${baby} 사진` : `‘${album.name}’`} 앨범에 초대해요 🤍\n카카오나 구글로 로그인한 뒤 초대 코드 ${fmt(code)} 를 넣어 주세요.\n${inviteLink(code)}`;
 }

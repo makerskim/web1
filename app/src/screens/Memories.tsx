@@ -120,7 +120,7 @@ export function Memories() {
         {slides && !slides.length && (
           <div className={s.empty} data-f="mem-empty">
             <Icon name="film" size={40} />
-            <p>{month ? '이 달에는 사진이 없어요' : '오늘은 지난해 같은 날 찍은 사진이 없어요'}</p>
+            <p>{month ? '이 달에는 사진이 없어요' : '오늘은 지난해 같은 날 올린 사진이 없어요'}</p>
             <small>모아보기에서 달마다 ▶를 누르면 그 달 사진을 재생해요</small>
           </div>
         )}

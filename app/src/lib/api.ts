@@ -15,7 +15,7 @@ function check<T>({ data, error }: { data: T; error: unknown }): T {
   return data;
 }
 
-export const toKind = (v: unknown): AlbumKind => (v === 'group' || v === 'family' ? v : 'baby');
+const toKind = (v: unknown): AlbumKind => (v === 'group' || v === 'family' ? v : 'baby');
 // 기념일 목록 (모양이 이상한 건 빼요)
 const REPEAT_VALUES: DayRepeat[] = ['yearly', 'monthly', 'weekly', 'days', 'count', 'once'];
 const toLunar = (l: unknown): LunarDate | undefined => {
@@ -405,7 +405,7 @@ export function originalInfo(file: File): OrigInfo | null {
   const e = byType ? byType[0] : ext;
   return { type, ext: e === 'jpeg' ? 'jpg' : e };
 }
-export function videoInfo(file: File): OrigInfo | null {
+function videoInfo(file: File): OrigInfo | null {
   const ext = (file.name.match(/\.([a-z0-9]{2,5})$/i)?.[1] || '').toLowerCase();
   if (file.type.startsWith('video/')) return { type: file.type, ext: ext || 'mp4' };
   return VIDEO_TYPES[ext] ? { type: VIDEO_TYPES[ext], ext } : null;
@@ -507,7 +507,7 @@ export async function setVisibility(p: Post, visibility: Visibility): Promise<Po
   return { ...p, visibility };
 }
 
-export const filesOf = (ph: PhotoMeta) => [ph.path, ph.thumb, ph.orig].filter(Boolean) as string[];
+const filesOf = (ph: PhotoMeta) => [ph.path, ph.thumb, ph.orig].filter(Boolean) as string[];
 
 export async function deletePost(p: Post, uid?: string) {
   // 구글 드라이브의 사진·동영상도 휴지통으로: 서버 기능이 올린 사람의 연동으로 지워요 (관리자가 남의 게시물을 지워도)

@@ -3,7 +3,7 @@ import { sb } from './supabase';
 import { config } from './config';
 import { friendly } from './errors';
 
-export async function authHeaders() {
+async function authHeaders() {
   const { data } = await sb.auth.getSession();
   const token = data.session?.access_token;
   if (!token) throw new Error('다시 로그인해 주세요.');

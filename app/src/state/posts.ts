@@ -7,7 +7,7 @@ const PAGE = 8;
 
 interface PostsState {
   albumId: string | null;
-  list: string[];                 // 홈에 보이는 순서 (새로 올린 것부터 · 날짜로 볼 때는 최근에 찍은 것부터)
+  list: string[];                 // 홈에 보이는 순서 (새로 올린 것부터)
   /** 날짜로 보기: 고른 기간(이름표용)과 [시작일, 끝 다음날) */
   period: string | null;
   range: [string, string] | null;

@@ -9,6 +9,7 @@ import { useSession } from '../state/session';
 import { myReaction, react } from '../state/actions';
 import { fmtDay, timeAgo } from '../lib/dates';
 import { postTag } from '../lib/album';
+import { hasPhotoCaps } from '../lib/api';
 import { hasBatchim } from '../lib/korean';
 import { REACTIONS, type Post, type Reaction } from '../lib/types';
 import s from './PostCard.module.css';
@@ -21,7 +22,6 @@ export interface PostHandlers {
   onShare: (p: Post) => void;
   onLikes: (p: Post) => void;
 }
-
 
 export function PostCard({ post, h, full = false }: { post: Post; h: PostHandlers; full?: boolean }) {
   const member = useSession((st) => st.member);
@@ -103,10 +103,10 @@ export function PostCard({ post, h, full = false }: { post: Post; h: PostHandler
   const named = likers.length <= 3 ? likers : likers.slice(0, 2);
   const rest = likers.length - named.length;
   const last = named[named.length - 1]?.displayName || '';
-  // 글이 두 줄을 넘으면 '더 보기'
   // 사진마다 글을 썼으면 지금 보이는 사진의 글을, 아니면 게시물 글을 보여요
-  const perPhoto = post.photos.some((x) => !!x.cap);
+  const perPhoto = hasPhotoCaps(post);
   const caption = perPhoto ? (post.photos[idx]?.cap || '') : post.caption;
+  // 글이 두 줄을 넘으면 '더 보기'
   const capRef = useRef<HTMLParagraphElement>(null);
   const [long, setLong] = useState(false);
   useLayoutEffect(() => {

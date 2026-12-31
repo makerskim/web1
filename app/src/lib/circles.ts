@@ -6,7 +6,7 @@ import type { Circle } from './types';
 
 // notes: 관리자 메모 (멤버마다, 관리자에게만 보여요)
 interface CirclesState { albumId: string | null; list: Circle[]; memberOf: Record<string, string>; notes: Record<string, string>; loaded: boolean }
-export const useCircles = create<CirclesState>(() => ({ albumId: null, list: [], memberOf: {}, notes: {}, loaded: false }));
+const useCircles = create<CirclesState>(() => ({ albumId: null, list: [], memberOf: {}, notes: {}, loaded: false }));
 
 const EMPTY: CirclesState = { albumId: null, list: [], memberOf: {}, notes: {}, loaded: false };
 

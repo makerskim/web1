@@ -31,7 +31,7 @@ function SkeletonPost() {
   );
 }
 
-// 타임라인의 달 구분: 날짜로 볼 때는 찍은 달(아기 앨범은 몇 개월), 평소엔 올린 달
+// 타임라인의 달 구분: 올린 달 (아기 앨범은 몇 개월인지도)
 function monthLabel(month: string, album: Album) {
   const m = album.kind === 'baby' && album.babyBirthday ? babyMonths(album.babyBirthday, toDate(`${month}-15`)) : null;
   return `${fmtMonth(`${month}-01`)}에 올린 사진${m !== null && m >= 0 ? ` · ${m === 0 ? '첫 달' : `${m}개월`}` : ''}`;
@@ -128,7 +128,7 @@ export function Feed() {
           </div>
         </div>
       )}
-      <div className={`${s.ptr} ${pull.busy ? s.ptrBusy : ''}`} style={{ height: pull.busy ? 52 : pull.dy, transition: pull.dy && !pull.busy ? "none" : undefined }} aria-hidden={!pull.busy} data-f="ptr">
+      <div className={`${s.ptr} ${pull.busy ? s.ptrBusy : ''}`} style={{ height: pull.busy ? 52 : pull.dy, transition: pull.dy && !pull.busy ? 'none' : undefined }} aria-hidden={!pull.busy} data-f="ptr">
         {(pull.busy || pull.dy > 8) && (
           <span className={s.ptrIcon} style={pull.busy ? undefined : { transform: `rotate(${pull.dy * 3}deg)`, opacity: Math.min(1, pull.dy / PULL_GO) }}>
             {pull.busy ? <span className={s.spinner} /> : <Icon name="down" size={18} stroke={2.4} />}
@@ -174,7 +174,7 @@ export function Feed() {
         {!loading && !error && done && posts.length === 0 && period && (
           <div className={s.empty} data-f="feed-period-empty">
             <div className={s.emptyArt}><Icon name="calendar" size={34} stroke={1.4} /></div>
-            <h2>이 기간에 찍은 사진이 없어요</h2>
+            <h2>이 기간에 올린 사진이 없어요</h2>
             <Button variant="secondary" onClick={() => pickPeriod(null)}>모두 보기</Button>
           </div>
         )}
@@ -203,12 +203,14 @@ function usePullRefresh(root: HTMLElement | null, onRefresh: () => Promise<void>
   useEffect(() => {
     if (!root) return;
     let y0: number | null = null;
+    let x0 = 0;
     let d = 0;
-    const start = (e: TouchEvent) => { y0 = root.scrollTop <= 0 && e.touches.length === 1 ? e.touches[0].clientY : null; d = 0; };
+    const start = (e: TouchEvent) => { y0 = root.scrollTop <= 0 && e.touches.length === 1 ? e.touches[0].clientY : null; x0 = e.touches[0].clientX; d = 0; setDy(0); };
     const move = (e: TouchEvent) => {
       if (y0 === null) return;
       const raw = e.touches[0].clientY - y0;
-      if (root.scrollTop > 0) { y0 = null; if (d) { d = 0; setDy(0); } return; }
+      // 아래로 스크롤했거나 옆으로 넘기는 중(사진 · 뒤로 가기)이면 당기기가 아니에요
+      if (root.scrollTop > 0 || (!d && Math.abs(e.touches[0].clientX - x0) > Math.abs(raw))) { y0 = null; if (d) { d = 0; setDy(0); } return; }
       d = raw > 0 ? Math.min(110, raw * 0.5) : 0;
       setDy(d);
     };
